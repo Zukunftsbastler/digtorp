@@ -1,0 +1,587 @@
+import { State, saveGame, loadGame, resetGame, formatNum, formatRate, recalcMultipliers, addResource } from './state.js';
+import { initMap, getTile, TILE_DEFS, getExpansionCost, expandNest, notify } from './mapGen.js';
+import { initRenderer, render, resizeCanvas, updateParticles, updateFloatingTexts } from './renderer.js';
+import { initInput, handleKeyboardPan } from './input.js';
+import { startLoop } from './gameLoop.js';
+import { WORKER_DEFS, getWorkerCost, buyWorker, getPassiveRates, tickWorkers } from './workers.js';
+import { UPGRADE_DEFS, buyUpgrade, canBuyUpgrade, isUpgradeVisible } from './upgrades.js';
+import { SKILL_DEFS, SKILL_LAYOUT, buySkill, isSkillUnlocked, isSkillAvailable } from './skillTree.js';
+import { MUTATION_DEFS, calcPrestigeEP, canPrestige, doPrestige, buyMutation, getAvailableBiomes } from './prestige.js';
+
+// ── Bootstrap ──────────────────────────────────────────────────────────────
+
+const canvas = document.getElementById('game-canvas');
+initRenderer(canvas);
+
+if (!State.camera) State.camera = { x: 0, y: 0, zoom: 1 };
+// Center camera on nest
+State.camera.x = 0;
+State.camera.y = 0;
+
+const offlineSecs = loadGame();
+if (!Object.keys(State.map.tiles).length) {
+  initMap();
+}
+recalcMultipliers();
+
+if (offlineSecs && offlineSecs > 5) {
+  applyOfflineGains(offlineSecs);
+}
+
+initInput(canvas, null);
+bindNavButtons();
+startLoop(update, render);
+initDesktopPanels();
+buildAllPanels();
+
+// Auto-save every 30s
+setInterval(() => saveGame(), 30000);
+// UI refresh every 200ms (panels rebuild on interaction, this just updates counts)
+setInterval(() => refreshUI(), 200);
+refreshUI();
+
+// ── Game Update ────────────────────────────────────────────────────────────
+
+function update(dt) {
+  handleKeyboardPan(dt);
+  tickWorkers(dt);
+  updateParticles(dt);
+  updateFloatingTexts(dt);
+}
+
+// ── Offline Gains ──────────────────────────────────────────────────────────
+
+function applyOfflineGains(seconds) {
+  const rates = getPassiveRates();
+  const lines = [];
+  for (const [res, rate] of Object.entries(rates)) {
+    if (rate > 0) {
+      const gain = rate * seconds;
+      addResource(res, gain);
+      lines.push(`+${formatNum(gain)} ${res}`);
+    }
+  }
+  if (lines.length) {
+    const mins = Math.floor(seconds / 60);
+    notify(`Welcome back! ${mins}m offline: ${lines.join(', ')}`);
+  }
+}
+
+// ── Resource Bar UI ────────────────────────────────────────────────────────
+
+const RES_IDS = ['dirt','biomass','nectar','fungi','chitin','dewDrops','royalJelly'];
+const RES_ITEM_IDS = { dirt:'dirt', biomass:'biomass', nectar:'nectar', fungi:'fungi', chitin:'chitin', dewDrops:'dew', royalJelly:'royaljelly' };
+
+function refreshUI() {
+  const rates = getPassiveRates();
+
+  for (const res of RES_IDS) {
+    const val = State.resources[res] || 0;
+    const dispId = RES_ITEM_IDS[res];
+    const countEl = document.getElementById(`rc-${dispId}`);
+    const rateEl  = document.getElementById(`rr-${dispId}`);
+    const itemEl  = document.getElementById(`ri-${dispId}`);
+
+    if (countEl) countEl.textContent = formatNum(val);
+    if (rateEl)  rateEl.textContent  = formatRate(rates[res] || 0);
+
+    if (itemEl) {
+      const shouldShow = val > 0 || (rates[res] && rates[res] > 0);
+      if (shouldShow) itemEl.classList.remove('hidden');
+    }
+  }
+
+  const strengthEl = document.getElementById('colony-strength-display');
+  if (strengthEl) strengthEl.textContent = `Str: ${State.colony.strength}`;
+
+  const rjEl = document.getElementById('rj-display');
+  if (rjEl) rjEl.textContent = State.resources.royalJelly > 0
+    ? `(${formatNum(State.resources.royalJelly)} RJ)`
+    : '';
+}
+
+// ── Panel System ───────────────────────────────────────────────────────────
+
+let activePanel = 'mine';
+
+// On desktop: left sidebar shows mine/colony, right sidebar shows skills/swarm
+const LEFT_PANELS  = new Set(['mine', 'colony']);
+const RIGHT_PANELS = new Set(['skills', 'swarm']);
+
+function bindNavButtons() {
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => togglePanel(btn.dataset.panel));
+  });
+  document.querySelectorAll('.panel-close').forEach(btn => {
+    btn.addEventListener('click', closePanel);
+  });
+  document.getElementById('panel-backdrop').addEventListener('click', closePanel);
+  document.querySelectorAll('.ptab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      const tabName = tab.dataset.tab;
+      document.querySelectorAll('.ptab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('workers-panel-body').classList.toggle('hidden',  tabName !== 'workers');
+      document.getElementById('upgrades-panel-body').classList.toggle('hidden', tabName !== 'upgrades');
+    });
+  });
+}
+
+function togglePanel(panelId) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.panel === panelId));
+
+  if (isDesktop()) {
+    if (LEFT_PANELS.has(panelId)) {
+      LEFT_PANELS.forEach(id => document.getElementById(`panel-${id}`)?.classList.remove('active'));
+      document.getElementById('panel-container').classList.remove('hidden');
+    } else {
+      RIGHT_PANELS.forEach(id => document.getElementById(`panel-${id}`)?.classList.remove('active'));
+      document.getElementById('right-panel-container').classList.remove('hidden');
+    }
+    document.getElementById(`panel-${panelId}`)?.classList.add('active');
+    buildPanel(panelId);
+  } else {
+    // Mobile: one panel at a time, toggle off if same panel
+    if (activePanel === panelId) { closePanel(); return; }
+    if (panelId === 'mine') { closePanel(); return; }
+
+    activePanel = panelId;
+    const containerId = RIGHT_PANELS.has(panelId) ? 'right-panel-container' : 'panel-container';
+    document.getElementById('panel-container').classList.add('hidden');
+    document.getElementById('right-panel-container').classList.add('hidden');
+    document.getElementById(containerId).classList.remove('hidden');
+    document.getElementById('panel-backdrop').classList.remove('hidden');
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.getElementById(`panel-${panelId}`)?.classList.add('active');
+    buildPanel(panelId);
+  }
+}
+
+function closePanel() {
+  if (isDesktop()) return;
+  document.getElementById('panel-container').classList.add('hidden');
+  document.getElementById('right-panel-container').classList.add('hidden');
+  document.getElementById('panel-backdrop').classList.add('hidden');
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  activePanel = 'mine';
+}
+
+function isDesktop() {
+  return window.innerWidth >= 768;
+}
+
+function initDesktopPanels() {
+  if (!isDesktop()) return;
+  // Left sidebar: colony
+  document.getElementById('panel-container').classList.remove('hidden');
+  document.getElementById('panel-colony')?.classList.add('active');
+  // Right sidebar: skills
+  document.getElementById('right-panel-container').classList.remove('hidden');
+  document.getElementById('panel-skills')?.classList.add('active');
+
+  document.querySelector('[data-panel="colony"]')?.classList.add('active');
+  buildPanel('colony');
+  buildPanel('skills');
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+// ── Panel Builders ─────────────────────────────────────────────────────────
+
+function buildAllPanels() {
+  buildPanel('mine');
+  buildPanel('colony');
+  buildPanel('skills');
+  buildPanel('swarm');
+}
+
+function buildPanel(id) {
+  switch (id) {
+    case 'mine':   buildMinePanel(); break;
+    case 'colony': buildColonyPanel(); break;
+    case 'skills': buildSkillsPanel(); break;
+    case 'swarm':  buildSwarmPanel(); break;
+  }
+}
+
+// ── Mine Panel ──
+
+function buildMinePanel() {
+  const body = document.getElementById('mine-panel-body');
+  if (!body) return;
+  body.innerHTML = '';
+
+  const cost = getExpansionCost();
+  const canExp = (State.resources.dirt || 0) >= cost.dirt &&
+    (!cost.biomass || (State.resources.biomass || 0) >= cost.biomass);
+
+  const ec = document.createElement('div');
+  ec.className = 'expand-card';
+  ec.innerHTML = `
+    <h3>Expand Territory</h3>
+    <p>Current radius: ${State.map.nestRadius} tiles &mdash; Expansions: ${State.map.expansions}</p>
+    <div class="expand-cost">Cost: ${formatNum(cost.dirt)} dirt${cost.biomass ? ` + ${formatNum(cost.biomass)} biomass` : ''}</div>
+    <button class="btn primary" id="btn-expand" ${canExp ? '' : 'disabled'}>Expand Nest (+4 radius)</button>
+  `;
+  body.appendChild(ec);
+
+  document.getElementById('btn-expand')?.addEventListener('click', () => {
+    if (expandNest()) {
+      buildMinePanel();
+    }
+  });
+
+  // Stats card
+  const sc = document.createElement('div');
+  sc.className = 'card';
+  sc.style.flexDirection = 'column';
+  sc.style.gap = '4px';
+  sc.innerHTML = `
+    <div class="card-name">Colony Stats</div>
+    <div class="card-desc">Tiles revealed: ${State.stats.tilesRevealed}</div>
+    <div class="card-desc">Total dirt mined: ${formatNum(State.stats.totalDirtMined)}</div>
+    <div class="card-desc">Enemies defeated: ${State.stats.enemiesDefeated}</div>
+    <div class="card-desc">Total clicks: ${State.stats.totalClicks}</div>
+    <div class="card-desc">Prestige runs: ${State.prestige.count || 0}</div>
+  `;
+  body.appendChild(sc);
+
+  // Save / Reset buttons
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'btn';
+  saveBtn.textContent = 'Save Now';
+  saveBtn.onclick = () => { saveGame(); notify('Game saved!'); };
+  btnRow.appendChild(saveBtn);
+
+  const resetBtn = document.createElement('button');
+  resetBtn.className = 'btn danger';
+  resetBtn.textContent = 'Hard Reset';
+  resetBtn.onclick = () => showModal('Hard Reset?', 'This deletes ALL progress including prestige. Are you sure?', () => {
+    resetGame();
+    initMap();
+    buildAllPanels();
+    notify('Game reset.');
+  });
+  btnRow.appendChild(resetBtn);
+
+  body.appendChild(btnRow);
+}
+
+// ── Colony Panel ──
+
+function buildColonyPanel() {
+  buildWorkersPanel();
+  buildUpgradesPanel();
+}
+
+function buildWorkersPanel() {
+  const body = document.getElementById('workers-panel-body');
+  if (!body) return;
+  body.innerHTML = '';
+
+  for (const [id, def] of Object.entries(WORKER_DEFS)) {
+    const count   = State.workers[id].count;
+    const cost    = getWorkerCost(id);
+    const afford  = (State.resources.dirt || 0) >= (cost.dirt || 0) &&
+      (!cost.chitin || (State.resources.chitin || 0) >= cost.chitin);
+
+    // Hide dew/fungus workers until unlocks
+    if (id === 'dewCollector'  && !State.upgrades['dewHarvesting'])    continue;
+    if (id === 'fungusFarmer'  && !State.upgrades['fungusCultivation']) continue;
+
+    const card = document.createElement('div');
+    card.className = `card ${afford ? 'affordable' : 'unaffordable'}`;
+
+    const icon = document.createElement('div');
+    icon.className = 'card-icon';
+    icon.style.background = `radial-gradient(circle at 35% 35%, ${def.colorB}, ${def.colorA})`;
+    card.appendChild(icon);
+
+    const info = document.createElement('div');
+    info.className = 'card-info';
+    let costStr = `${formatNum(cost.dirt)} dirt`;
+    if (cost.chitin) costStr += ` + ${formatNum(cost.chitin)} chitin`;
+    let incomeStr = [];
+    if (def.dirtPerSec)    incomeStr.push(`+${def.dirtPerSec}/s dirt`);
+    if (def.biomassPerSec) incomeStr.push(`+${def.biomassPerSec}/s bio`);
+    if (def.fungiPerSec)   incomeStr.push(`+${def.fungiPerSec}/s fungi`);
+    if (def.dewPerSec)     incomeStr.push(`+${def.dewPerSec}/s dew`);
+    if (def.autoDigRate)   incomeStr.push(`auto-digs`);
+    info.innerHTML = `
+      <div class="card-name">${def.label}</div>
+      <div class="card-desc">${def.desc}</div>
+      <div class="card-desc" style="color:#5a9e5a">${incomeStr.join(' | ')}</div>
+      <div class="card-cost ${afford ? '' : 'unaffordable'}">Cost: ${costStr}</div>
+    `;
+    card.appendChild(info);
+
+    const right = document.createElement('div');
+    right.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;';
+
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.textContent = 'Hire';
+    btn.disabled = !afford;
+    btn.onclick = () => {
+      buyWorker(id);
+      buildWorkersPanel();
+      buildUpgradesPanel();
+    };
+    const owned = document.createElement('div');
+    owned.className = 'card-owned';
+    owned.textContent = `×${count}`;
+    right.appendChild(owned);
+    right.appendChild(btn);
+    card.appendChild(right);
+
+    body.appendChild(card);
+  }
+}
+
+function buildUpgradesPanel() {
+  const body = document.getElementById('upgrades-panel-body');
+  if (!body) return;
+  body.innerHTML = '';
+
+  let anyVisible = false;
+  for (const def of UPGRADE_DEFS) {
+    if (!isUpgradeVisible(def.id)) continue;
+    anyVisible = true;
+    const purchased = !!State.upgrades[def.id];
+    const afford    = !purchased && canBuyUpgrade(def.id);
+
+    const card = document.createElement('div');
+    card.className = `card ${purchased ? 'purchased' : afford ? 'affordable' : 'unaffordable'}`;
+
+    const icon = document.createElement('div');
+    icon.className = 'card-icon';
+    icon.style.background = purchased ? '#2a5a2a' : '#3a2a00';
+    card.appendChild(icon);
+
+    const info = document.createElement('div');
+    info.className = 'card-info';
+    const costStr = Object.entries(def.cost).map(([r,a]) => `${formatNum(a)} ${r}`).join(' + ');
+    info.innerHTML = `
+      <div class="card-name">${def.label}</div>
+      <div class="card-desc">${def.desc}</div>
+      <div class="card-cost ${afford||purchased ? '' : 'unaffordable'}">
+        ${purchased ? '✓ Purchased' : 'Cost: ' + costStr}
+      </div>
+    `;
+    card.appendChild(info);
+
+    if (!purchased) {
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = 'Buy';
+      btn.disabled = !afford;
+      btn.onclick = () => { buyUpgrade(def.id); buildColonyPanel(); };
+      card.appendChild(btn);
+    }
+
+    body.appendChild(card);
+  }
+
+  if (!anyVisible) {
+    const hint = document.createElement('div');
+    hint.className = 'card';
+    hint.style.color = 'var(--text-dim)';
+    hint.style.justifyContent = 'center';
+    hint.textContent = 'Mine more resources to unlock upgrades.';
+    body.appendChild(hint);
+  }
+}
+
+// ── Skills Panel ──
+
+function buildSkillsPanel() {
+  const body = document.getElementById('skills-panel-body');
+  if (!body) return;
+  body.innerHTML = '';
+
+  const rjEl = document.getElementById('rj-display');
+  if (rjEl) rjEl.textContent = `(${formatNum(State.resources.royalJelly || 0)} RJ)`;
+
+  const hint = document.createElement('div');
+  hint.style.cssText = 'font-size:11px;color:var(--text-dim);text-align:center;margin-bottom:8px;';
+  hint.textContent = 'Royal Jelly (RJ) earned by defeating enemies and reaching milestones.';
+  body.appendChild(hint);
+
+  const maxRow = Math.max(...SKILL_LAYOUT.map(s => s.row));
+  const rows   = [];
+  for (let r = 0; r <= maxRow; r++) rows.push([]);
+  for (const node of SKILL_LAYOUT) rows[node.row].push(node);
+
+  const tree = document.createElement('div');
+  tree.className = 'skill-tree-container';
+
+  for (let r = 0; r <= maxRow; r++) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'skill-row';
+
+    for (const node of rows[r]) {
+      const def       = SKILL_DEFS[node.id];
+      const unlocked  = isSkillUnlocked(node.id);
+      const available = isSkillAvailable(node.id);
+      const costRJ    = def.cost.royalJelly || 0;
+      const canBuy    = available && (State.resources.royalJelly || 0) >= costRJ;
+
+      const el = document.createElement('div');
+      el.className = `skill-node ${unlocked ? 'unlocked' : available ? 'available' : 'locked'}`;
+
+      el.innerHTML = `
+        <div class="skill-name">${def.label}</div>
+        <div class="skill-cost">${unlocked ? '✓' : costRJ > 0 ? costRJ + ' RJ' : 'Free'}</div>
+      `;
+      el.title = def.desc;
+
+      if (available && !unlocked) {
+        el.onclick = () => {
+          if (buySkill(node.id)) buildSkillsPanel();
+        };
+      }
+
+      rowEl.appendChild(el);
+    }
+
+    tree.appendChild(rowEl);
+
+    if (r < maxRow) {
+      const conn = document.createElement('div');
+      conn.className = 'skill-connector';
+      tree.appendChild(conn);
+    }
+  }
+
+  body.appendChild(tree);
+}
+
+// ── Swarm / Prestige Panel ──
+
+let selectedBiome = 'soil';
+
+function buildSwarmPanel() {
+  const body = document.getElementById('swarm-panel-body');
+  if (!body) return;
+  body.innerHTML = '';
+
+  const ep       = calcPrestigeEP();
+  const canSwarm = canPrestige();
+  const totalEP  = (State.prestige.totalEP || 0) + ep;
+  const spentEP  = State.prestige.spentEP || 0;
+  const freeEP   = totalEP - spentEP;
+
+  // Summary
+  const summary = document.createElement('div');
+  summary.className = 'prestige-summary';
+  summary.innerHTML = `
+    <h3>New Queen Swarming</h3>
+    <p>Abandon the current colony. Gain permanent Evolution Points.<br>
+    All resources and workers reset, but mutations persist.</p>
+    <div class="ep-preview">+${ep} Evolution Points</div>
+    <p>You currently have <strong style="color:#FFB347">${formatNum(freeEP)} EP</strong> to spend on mutations.</p>
+    <p style="margin-top:6px;font-size:10px;color:var(--text-dim)">
+      EP formula: √(total dirt / 500). Mine more to earn more.
+    </p>
+  `;
+  body.appendChild(summary);
+
+  // Biome selector (only if unlocked options)
+  const biomes = getAvailableBiomes();
+  if (biomes.length > 1) {
+    const biomeSection = document.createElement('div');
+    biomeSection.innerHTML = `<div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Select starting biome:</div>`;
+    const biomeGrid = document.createElement('div');
+    biomeGrid.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+    for (const biome of biomes) {
+      const bc = document.createElement('div');
+      bc.className = `biome-card ${selectedBiome === biome.id ? 'selected' : ''}`;
+      bc.style.flex = '1 1 80px';
+      bc.innerHTML = `<h4>${biome.label}</h4><p>${biome.desc}</p>`;
+      bc.onclick = () => { selectedBiome = biome.id; buildSwarmPanel(); };
+      biomeGrid.appendChild(bc);
+    }
+    biomeSection.appendChild(biomeGrid);
+    body.appendChild(biomeSection);
+  }
+
+  // Swarm button
+  const swarmBtn = document.createElement('button');
+  swarmBtn.className = 'btn danger';
+  swarmBtn.style.width = '100%';
+  swarmBtn.textContent = canSwarm ? 'Swarm Now (New Queen)' : 'Need more progress to swarm';
+  swarmBtn.disabled = !canSwarm;
+  swarmBtn.onclick = () => {
+    showModal(
+      'Confirm Swarming?',
+      `You will lose all current progress and gain ${ep} Evolution Points. This cannot be undone.`,
+      () => {
+        doPrestige(selectedBiome);
+        buildAllPanels();
+        saveGame();
+      }
+    );
+  };
+  body.appendChild(swarmBtn);
+
+  // Mutations
+  const mutTitle = document.createElement('div');
+  mutTitle.style.cssText = 'font-size:13px;color:var(--accent);margin:12px 0 6px;font-weight:bold;';
+  mutTitle.textContent = 'Mutations';
+  body.appendChild(mutTitle);
+
+  for (const def of MUTATION_DEFS) {
+    const owned   = !!State.prestige.mutations[def.id];
+    const canBuy  = !owned && freeEP >= def.cost;
+
+    const mc = document.createElement('div');
+    mc.className = `mutation-card ${owned ? 'owned' : ''}`;
+
+    mc.innerHTML = `
+      <div style="flex:1">
+        <div class="card-name">${def.label}</div>
+        <div class="card-desc">${def.desc}</div>
+        <div class="card-cost ${canBuy||owned?'':'unaffordable'}">
+          ${owned ? '✓ Active' : `Cost: ${def.cost} EP`}
+        </div>
+      </div>
+    `;
+
+    if (!owned) {
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = 'Get';
+      btn.disabled = !canBuy;
+      btn.onclick = () => { buyMutation(def.id); buildSwarmPanel(); };
+      mc.appendChild(btn);
+    }
+
+    body.appendChild(mc);
+  }
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+
+function showModal(title, body, onConfirm) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').textContent  = body;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+
+  const confirmBtn = document.getElementById('modal-confirm');
+  const cancelBtn  = document.getElementById('modal-cancel');
+
+  const cleanup = () => document.getElementById('modal-overlay').classList.add('hidden');
+
+  const newConfirm = confirmBtn.cloneNode(true);
+  confirmBtn.replaceWith(newConfirm);
+  newConfirm.addEventListener('click', () => { cleanup(); onConfirm(); });
+  cancelBtn.addEventListener('click', cleanup, { once: true });
+}
+
+// Expose for debugging
+window.DigtorpState = State;
+window.DigtorpSave  = saveGame;

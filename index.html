@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0d0800">
+  <title>Digtorp</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="resource-bar">
+    <div id="resource-bar-inner">
+      <div class="res-item" id="ri-dirt">
+        <div class="res-icon dirt-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-dirt">0</span>
+          <span class="res-rate" id="rr-dirt"></span>
+        </div>
+      </div>
+      <div class="res-item" id="ri-biomass">
+        <div class="res-icon biomass-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-biomass">0</span>
+          <span class="res-rate" id="rr-biomass"></span>
+        </div>
+      </div>
+      <div class="res-item hidden" id="ri-nectar">
+        <div class="res-icon nectar-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-nectar">0</span>
+        </div>
+      </div>
+      <div class="res-item hidden" id="ri-fungi">
+        <div class="res-icon fungi-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-fungi">0</span>
+        </div>
+      </div>
+      <div class="res-item hidden" id="ri-chitin">
+        <div class="res-icon chitin-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-chitin">0</span>
+        </div>
+      </div>
+      <div class="res-item hidden" id="ri-dew">
+        <div class="res-icon dew-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-dew">0</span>
+        </div>
+      </div>
+      <div class="res-item hidden" id="ri-royaljelly">
+        <div class="res-icon rj-icon"></div>
+        <div class="res-text">
+          <span class="res-count" id="rc-royaljelly">0</span>
+        </div>
+      </div>
+    </div>
+    <div id="colony-stats">
+      <span id="colony-strength-display">Str: 1</span>
+    </div>
+  </header>
+
+  <main id="game-main">
+    <canvas id="game-canvas"></canvas>
+    <div id="tile-tooltip"></div>
+    <div id="notifications"></div>
+  </main>
+
+  <nav id="bottom-nav">
+    <button class="nav-btn active" data-panel="mine">
+      <div class="nav-icon-wrap mine-nav-icon"></div>
+      <span>Mine</span>
+    </button>
+    <button class="nav-btn" data-panel="colony">
+      <div class="nav-icon-wrap colony-nav-icon"></div>
+      <span>Colony</span>
+    </button>
+    <button class="nav-btn" data-panel="skills">
+      <div class="nav-icon-wrap skills-nav-icon"></div>
+      <span>Skills</span>
+    </button>
+    <button class="nav-btn" data-panel="swarm">
+      <div class="nav-icon-wrap swarm-nav-icon"></div>
+      <span>Swarm</span>
+    </button>
+  </nav>
+
+  <div id="panel-backdrop" class="hidden"></div>
+
+  <!-- Left sidebar panels (mine + colony) -->
+  <div id="panel-container" class="hidden">
+    <div id="panel-mine" class="panel active">
+      <div class="panel-header">
+        <h2>Dig &amp; Expand</h2>
+        <button class="panel-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="panel-body" id="mine-panel-body"></div>
+    </div>
+    <div id="panel-colony" class="panel">
+      <div class="panel-header">
+        <div class="panel-tabs">
+          <button class="ptab active" data-tab="workers">Workers</button>
+          <button class="ptab" data-tab="upgrades">Upgrades</button>
+        </div>
+        <button class="panel-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="panel-body" id="workers-panel-body"></div>
+      <div class="panel-body hidden" id="upgrades-panel-body"></div>
+    </div>
+  </div>
+
+  <!-- Right sidebar panels (skills + swarm) — separate DOM node so desktop fixed-right works -->
+  <div id="right-panel-container" class="hidden">
+    <div id="panel-skills" class="panel rpanel">
+      <div class="panel-header">
+        <h2>Skill Tree <span id="rj-display" class="rj-counter"></span></h2>
+        <button class="panel-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="panel-body" id="skills-panel-body"></div>
+    </div>
+    <div id="panel-swarm" class="panel rpanel">
+      <div class="panel-header">
+        <h2>Swarming</h2>
+        <button class="panel-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="panel-body" id="swarm-panel-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-overlay" class="hidden">
+    <div id="modal-box">
+      <h3 id="modal-title"></h3>
+      <p id="modal-body"></p>
+      <div id="modal-actions">
+        <button id="modal-cancel">Cancel</button>
+        <button id="modal-confirm" class="btn-danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

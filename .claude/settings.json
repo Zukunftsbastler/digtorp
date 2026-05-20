@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git init *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(node --input-type=module --check)",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(python3 -m http.server 8743)",
+      "Bash(echo \"PID:$!\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8743/)",
+      "Bash(chromium-cli screenshot *)",
+      "Read(//usr/bin/**)",
+      "Read(//Applications/**)",
+      "Bash(node -e ' *)",
+      "Bash(node --input-type=module)",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-01.png --window-size 390,844 http://localhost:8743/)",
+      "Read(//tmp/**)",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-desktop.png --window-size 1280,800 http://localhost:8743/)",
+      "Bash(curl -s http://localhost:8743/)",
+      "Bash(curl -s http://localhost:8743/style.css)",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d3.png --window-size 1280,800 \"http://localhost:8743/?v=2\")",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d4.png --window-size 1280,800 \"http://localhost:8743/?v=3\")",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-mobile2.png --window-size 390,844 \"http://localhost:8743/?v=4\")",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d5.png --window-size 1280,800 \"http://localhost:8743/?v=4\")"
+    ]
+  }
+}
