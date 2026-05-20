@@ -1,12 +1,14 @@
 import { State, saveGame, loadGame, resetGame, formatNum, formatRate, recalcMultipliers, addResource } from './state.js';
 import { initMap, getTile, TILE_DEFS, getExpansionCost, expandNest, notify } from './mapGen.js';
 import { initRenderer, render, resizeCanvas, updateParticles, updateFloatingTexts } from './renderer.js';
-import { initInput, handleKeyboardPan } from './input.js';
+import { initInput, handleKeyboardPan, setInspectMode, getInspectMode } from './input.js';
 import { startLoop } from './gameLoop.js';
 import { WORKER_DEFS, getWorkerCost, buyWorker, getPassiveRates, tickWorkers } from './workers.js';
 import { UPGRADE_DEFS, buyUpgrade, canBuyUpgrade, isUpgradeVisible } from './upgrades.js';
 import { SKILL_DEFS, SKILL_LAYOUT, buySkill, isSkillUnlocked, isSkillAvailable } from './skillTree.js';
 import { MUTATION_DEFS, calcPrestigeEP, canPrestige, doPrestige, buyMutation, getAvailableBiomes } from './prestige.js';
+import { TILE_LORE, RESOURCE_LORE, WORKER_LORE, UPGRADE_LORE, SKILL_LORE, EXPAND_LORE } from './lore.js';
+import { initInfoSystem, showInfoSheet, showFloatTooltip, scheduleFloatTooltip, hideFloatTooltip, bindHoverInfo } from './infoSystem.js';
 
 // ── Bootstrap ──────────────────────────────────────────────────────────────
 
@@ -29,7 +31,11 @@ if (offlineSecs && offlineSecs > 5) {
 }
 
 initInput(canvas, null);
+initInfoSystem();
 bindNavButtons();
+bindInspectButton();
+bindInfoEvents();
+bindResourceHover();
 startLoop(update, render);
 initDesktopPanels();
 buildAllPanels();
@@ -47,6 +53,86 @@ function update(dt) {
   tickWorkers(dt);
   updateParticles(dt);
   updateFloatingTexts(dt);
+}
+
+// ── Inspect Button ─────────────────────────────────────────────────────────────
+
+function bindInspectButton() {
+  const btn = document.getElementById('inspect-btn');
+  if (!btn) return;
+  btn.addEventListener('click', () => setInspectMode(!getInspectMode()));
+}
+
+// ── Info System Event Wiring ───────────────────────────────────────────────────
+
+function buildTileContent(x, y) {
+  const tile = getTile(x, y);
+  if (!tile || !tile.revealed) return null;
+  const def  = TILE_DEFS[tile.type];
+  const lore = TILE_LORE[tile.type];
+  if (!def || !lore) return null;
+
+  const stats = [];
+  if (def.isEnemy) {
+    stats.push({ label: 'HP', value: `${Math.ceil(tile.hp)} / ${def.hp}`, color: '#cc4444' });
+  } else if (def.hp > 0) {
+    stats.push({ label: 'HP', value: `${Math.ceil(tile.hp)} / ${def.hp}` });
+  }
+  if (lore.stats) stats.push(...lore.stats);
+
+  return {
+    title:    def.label,
+    category: lore.category,
+    color:    lore.color || def.rim || '#8B6914',
+    lore:     lore.lore,
+    stats,
+    tip:      lore.tip,
+  };
+}
+
+function bindInfoEvents() {
+  document.addEventListener('tileInspect', (e) => {
+    const content = buildTileContent(e.detail.x, e.detail.y);
+    if (content) showInfoSheet(content);
+  });
+  document.addEventListener('tileHover', (e) => {
+    const { x, y, clientX, clientY } = e.detail;
+    const content = buildTileContent(x, y);
+    if (content) scheduleFloatTooltip(content, clientX, clientY, 400);
+    else hideFloatTooltip();
+  });
+}
+
+function buildResourceContent(resKey) {
+  const lore = RESOURCE_LORE[resKey];
+  if (!lore) return null;
+  return {
+    title:    lore.name,
+    category: lore.category,
+    color:    lore.color,
+    lore:     lore.lore,
+    stats:    [{ label: 'Current amount', value: formatNum(State.resources[resKey] || 0) }],
+    tip:      lore.tip,
+  };
+}
+
+function bindResourceHover() {
+  const MAP = {
+    'ri-dirt': 'dirt', 'ri-biomass': 'biomass', 'ri-nectar': 'nectar',
+    'ri-fungi': 'fungi', 'ri-chitin': 'chitin', 'ri-dew': 'dewDrops',
+    'ri-royaljelly': 'royalJelly',
+  };
+  for (const [elId, resKey] of Object.entries(MAP)) {
+    const el = document.getElementById(elId);
+    if (!el) continue;
+    bindHoverInfo(el, () => buildResourceContent(resKey));
+    el.addEventListener('click', () => {
+      if (!window.matchMedia('(hover: hover)').matches) {
+        const c = buildResourceContent(resKey);
+        if (c) showInfoSheet(c);
+      }
+    });
+  }
 }
 
 // ── Offline Gains ──────────────────────────────────────────────────────────
@@ -227,10 +313,20 @@ function buildMinePanel() {
   body.appendChild(ec);
 
   document.getElementById('btn-expand')?.addEventListener('click', () => {
-    if (expandNest()) {
-      buildMinePanel();
-    }
+    if (expandNest()) buildMinePanel();
   });
+
+  bindHoverInfo(ec, () => ({
+    title:    'Expand Territory',
+    category: 'Action',
+    color:    '#d4a017',
+    lore:     EXPAND_LORE.lore,
+    stats: [
+      { label: 'Radius after', value: `+4 → ${State.map.nestRadius + 4} tiles` },
+      { label: 'Cost',         value: `${formatNum(getExpansionCost().dirt)} Dirt${getExpansionCost().biomass ? ` + ${formatNum(getExpansionCost().biomass)} Biomass` : ''}` },
+    ],
+    tip: EXPAND_LORE.tip,
+  }));
 
   // Stats card
   const sc = document.createElement('div');
@@ -338,6 +434,26 @@ function buildWorkersPanel() {
     right.appendChild(btn);
     card.appendChild(right);
 
+    // Lore hover/inspect
+    const wLore = WORKER_LORE[id];
+    if (wLore) {
+      const content = () => ({
+        title:    def.label,
+        category: 'Worker',
+        color:    def.colorB,
+        lore:     wLore.lore,
+        stats:    [{ label: 'Owned', value: `${State.workers[id].count}` }, ...(wLore.stats || [])],
+        tip:      null,
+        flavour:  wLore.flavour,
+      });
+      bindHoverInfo(card, content);
+      card.style.cursor = 'pointer';
+      card.addEventListener('click', (e) => {
+        if (e.target.classList.contains('btn')) return;
+        if (!window.matchMedia('(hover: hover)').matches) showInfoSheet(content());
+      });
+    }
+
     body.appendChild(card);
   }
 }
@@ -381,6 +497,24 @@ function buildUpgradesPanel() {
       btn.disabled = !afford;
       btn.onclick = () => { buyUpgrade(def.id); buildColonyPanel(); };
       card.appendChild(btn);
+    }
+
+    // Lore hover/inspect
+    const uLore = UPGRADE_LORE[def.id];
+    if (uLore) {
+      const content = () => ({
+        title:    def.label,
+        category: purchased ? 'Upgrade — Purchased' : 'Upgrade',
+        color:    purchased ? '#4a8a4a' : '#6a5000',
+        lore:     uLore.lore,
+        stats:    [{ label: 'Effect', value: uLore.effect }],
+      });
+      bindHoverInfo(card, content);
+      card.style.cursor = 'pointer';
+      card.addEventListener('click', (e) => {
+        if (e.target.classList.contains('btn')) return;
+        if (!window.matchMedia('(hover: hover)').matches) showInfoSheet(content());
+      });
     }
 
     body.appendChild(card);
@@ -443,6 +577,25 @@ function buildSkillsPanel() {
         el.onclick = () => {
           if (buySkill(node.id)) buildSkillsPanel();
         };
+      }
+
+      // Lore hover/inspect
+      const sLore = SKILL_LORE[node.id];
+      if (sLore) {
+        const content = () => ({
+          title:    def.label,
+          category: unlocked ? 'Skill — Unlocked' : available ? 'Skill — Available' : 'Skill — Locked',
+          color:    unlocked ? '#27ae60' : available ? '#d4a017' : '#555566',
+          lore:     sLore.lore,
+          stats:    [{ label: 'Cost', value: costRJ > 0 ? `${costRJ} Royal Jelly` : 'Free' }],
+          tip:      unlocked ? null : available ? 'Click to unlock.' : 'Unlock the previous tier first.',
+        });
+        bindHoverInfo(el, content);
+        el.addEventListener('click', (e) => {
+          if (!window.matchMedia('(hover: hover)').matches && !available) {
+            showInfoSheet(content());
+          }
+        });
       }
 
       rowEl.appendChild(el);

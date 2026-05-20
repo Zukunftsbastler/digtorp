@@ -1,73 +1,96 @@
 import { State } from './state.js';
-import { screenToTile, screenToWorld, worldToScreen } from './renderer.js';
+import { screenToTile } from './renderer.js';
 import { interactTile, isWithinNest, getTile, TILE_DEFS } from './mapGen.js';
+import { hideFloatTooltip, scheduleFloatTooltip, hideInfoSheet } from './infoSystem.js';
 
-const TAP_MOVE_THRESHOLD = 8; // px
-const TAP_TIME_THRESHOLD = 250; // ms
+const TAP_MOVE_THRESHOLD  = 8;   // px — beyond this, a touch is a pan not a tap
+const TAP_TIME_THRESHOLD  = 260; // ms — quicker than this = tap
+const LONG_PRESS_DELAY    = 480; // ms — longer than this = long-press (inspect)
 
 let onTileInteract = null;
+
+// ── Inspect Mode ──────────────────────────────────────────────────────────────
+
+let _inspectMode = false;
+export function setInspectMode(on) {
+  _inspectMode = on;
+  const btn = document.getElementById('inspect-btn');
+  if (btn) btn.classList.toggle('active', on);
+}
+export function getInspectMode() { return _inspectMode; }
 
 export function initInput(canvas, tileInteractCb) {
   onTileInteract = tileInteractCb;
 
-  if (!State.camera) {
-    State.camera = { x: 0, y: 0, zoom: 1 };
-  }
-
-  // Touch
   canvas.addEventListener('touchstart',  onTouchStart,  { passive: false });
   canvas.addEventListener('touchmove',   onTouchMove,   { passive: false });
   canvas.addEventListener('touchend',    onTouchEnd,    { passive: false });
   canvas.addEventListener('touchcancel', onTouchEnd,    { passive: false });
 
-  // Mouse
   canvas.addEventListener('mousedown',   onMouseDown);
   canvas.addEventListener('mousemove',   onMouseMove);
   canvas.addEventListener('mouseup',     onMouseUp);
-  canvas.addEventListener('mouseleave',  onMouseUp);
+  canvas.addEventListener('mouseleave',  onMouseLeave);
   canvas.addEventListener('wheel',       onWheel, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-  // Keyboard
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup',   onKeyUp);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideInfoSheet(); });
 }
 
-// ── Touch State ──
-let touches       = {};
-let touchStartPos = {};
-let touchStartTime = {};
-let isPinching    = false;
-let lastPinchDist = 0;
-let panStartCam   = null;
-let panStartTouch = null;
+// ── Touch State ───────────────────────────────────────────────────────────────
 
-function getTouchMidpoint(t1, t2) {
-  return { x: (t1.clientX + t2.clientX) / 2, y: (t1.clientY + t2.clientY) / 2 };
-}
+const touches       = {};
+const touchStartPos = {};
+const touchStartTime = {};
+let isPinching     = false;
+let lastPinchDist  = 0;
+let panStartCam    = null;
+let panStartTouch  = null;
+
+let longPressTimer    = null;
+let longPressTriggered = false;
+
 function getTouchDist(t1, t2) {
   const dx = t1.clientX - t2.clientX, dy = t1.clientY - t2.clientY;
   return Math.sqrt(dx * dx + dy * dy);
 }
 
+function startLongPressTimer(clientX, clientY) {
+  clearLongPressTimer();
+  longPressTriggered = false;
+  longPressTimer = setTimeout(() => {
+    longPressTriggered = true;
+    if (navigator.vibrate) navigator.vibrate(40);
+    fireTileInspect(clientX, clientY);
+  }, LONG_PRESS_DELAY);
+}
+
+function clearLongPressTimer() {
+  if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+}
+
 function onTouchStart(e) {
   e.preventDefault();
   for (const t of e.changedTouches) {
-    touches[t.identifier]       = t;
-    touchStartPos[t.identifier] = { x: t.clientX, y: t.clientY };
+    touches[t.identifier]        = t;
+    touchStartPos[t.identifier]  = { x: t.clientX, y: t.clientY };
     touchStartTime[t.identifier] = performance.now();
   }
 
   const ids = Object.keys(touches);
-  if (ids.length === 2) {
-    isPinching = true;
+  if (ids.length >= 2) {
+    clearLongPressTimer();
+    isPinching    = true;
     const [a, b] = ids.map(id => touches[id]);
     lastPinchDist = getTouchDist(a, b);
-    panStartCam = null;
+    panStartCam   = null;
   } else if (ids.length === 1) {
-    isPinching = false;
+    isPinching    = false;
     panStartCam   = { ...State.camera };
     panStartTouch = touchStartPos[ids[0]];
+    startLongPressTimer(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
   }
 }
 
@@ -77,6 +100,7 @@ function onTouchMove(e) {
 
   const ids = Object.keys(touches);
   if (ids.length >= 2) {
+    clearLongPressTimer();
     const [a, b] = ids.map(id => touches[id]);
     const dist = getTouchDist(a, b);
     if (lastPinchDist > 0) {
@@ -86,30 +110,43 @@ function onTouchMove(e) {
     lastPinchDist = dist;
     isPinching = true;
   } else if (ids.length === 1 && !isPinching && panStartCam) {
-    const id = ids[0];
-    const t  = touches[id];
+    const id    = ids[0];
+    const t     = touches[id];
     const start = panStartTouch;
-    const dx = (t.clientX - start.x) / (40 * State.camera.zoom);
-    const dy = (t.clientY - start.y) / (40 * State.camera.zoom);
-    State.camera.x = panStartCam.x - dx;
-    State.camera.y = panStartCam.y - dy;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+
+    // Cancel long-press if finger moved significantly
+    if (Math.sqrt(dx * dx + dy * dy) > TAP_MOVE_THRESHOLD) {
+      clearLongPressTimer();
+    }
+
+    State.camera.x = panStartCam.x - dx / (40 * State.camera.zoom);
+    State.camera.y = panStartCam.y - dy / (40 * State.camera.zoom);
   }
 }
 
 function onTouchEnd(e) {
   e.preventDefault();
-  for (const t of e.changedTouches) {
-    const id   = t.identifier;
-    const sp   = touchStartPos[id];
-    const st   = touchStartTime[id];
-    const now  = performance.now();
+  clearLongPressTimer();
 
-    if (sp && !isPinching) {
-      const dx = t.clientX - sp.x, dy = t.clientY - sp.y;
+  for (const t of e.changedTouches) {
+    const id  = t.identifier;
+    const sp  = touchStartPos[id];
+    const st  = touchStartTime[id];
+    const now = performance.now();
+
+    if (sp && !isPinching && !longPressTriggered) {
+      const dx   = t.clientX - sp.x, dy = t.clientY - sp.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
       const dur  = now - st;
+
       if (dist < TAP_MOVE_THRESHOLD && dur < TAP_TIME_THRESHOLD) {
-        handleTap(t.clientX, t.clientY);
+        if (_inspectMode) {
+          fireTileInspect(t.clientX, t.clientY);
+        } else {
+          handleTap(t.clientX, t.clientY);
+        }
       }
     }
 
@@ -118,8 +155,10 @@ function onTouchEnd(e) {
     delete touchStartTime[id];
   }
 
+  longPressTriggered = false;
+
   if (Object.keys(touches).length < 2) {
-    isPinching = false;
+    isPinching    = false;
     lastPinchDist = 0;
     if (Object.keys(touches).length === 1) {
       const id = Object.keys(touches)[0];
@@ -129,12 +168,12 @@ function onTouchEnd(e) {
   }
 }
 
-// ── Mouse State ──
+// ── Mouse State ───────────────────────────────────────────────────────────────
+
 let mouseDown     = false;
 let mouseStartPos = null;
 let mouseMoved    = false;
 let mouseStartCam = null;
-let lastHoverTile = null;
 
 function onMouseDown(e) {
   if (e.button !== 0) return;
@@ -142,17 +181,19 @@ function onMouseDown(e) {
   mouseMoved    = false;
   mouseStartPos = { x: e.clientX, y: e.clientY };
   mouseStartCam = { ...State.camera };
+  hideFloatTooltip();
 }
 
 function onMouseMove(e) {
   if (!mouseDown) {
-    updateTooltip(e.clientX, e.clientY);
+    scheduleCanvasTooltip(e.clientX, e.clientY);
     return;
   }
   const dx = e.clientX - mouseStartPos.x;
   const dy = e.clientY - mouseStartPos.y;
   if (Math.sqrt(dx * dx + dy * dy) > TAP_MOVE_THRESHOLD) {
-    mouseMoved = true;
+    mouseMoved     = true;
+    hideFloatTooltip();
     State.camera.x = mouseStartCam.x - dx / (40 * State.camera.zoom);
     State.camera.y = mouseStartCam.y - dy / (40 * State.camera.zoom);
   }
@@ -161,9 +202,18 @@ function onMouseMove(e) {
 function onMouseUp(e) {
   if (!mouseDown) return;
   if (!mouseMoved && e.type === 'mouseup') {
-    handleTap(e.clientX, e.clientY);
+    if (_inspectMode) {
+      fireTileInspect(e.clientX, e.clientY);
+    } else {
+      handleTap(e.clientX, e.clientY);
+    }
   }
   mouseDown = false;
+}
+
+function onMouseLeave() {
+  mouseDown = false;
+  hideFloatTooltip();
 }
 
 function onWheel(e) {
@@ -172,14 +222,14 @@ function onWheel(e) {
   State.camera.zoom = Math.min(3, Math.max(0.3, State.camera.zoom * factor));
 }
 
-// ── Keyboard ──
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+
 const keys = {};
 export function getKeys() { return keys; }
-
 function onKeyDown(e) { keys[e.key] = true; }
 function onKeyUp(e)   { delete keys[e.key]; }
 
-const CAMERA_SPEED = 6; // tiles/sec
+const CAMERA_SPEED = 6;
 export function handleKeyboardPan(dt) {
   const spd = CAMERA_SPEED * dt;
   if (keys['ArrowLeft']  || keys['a'] || keys['A']) State.camera.x -= spd;
@@ -190,41 +240,49 @@ export function handleKeyboardPan(dt) {
   if (keys['-'])              State.camera.zoom = Math.max(0.3, State.camera.zoom * (1 - dt * 1.5));
 }
 
-// ── Core Interaction ──
-function handleTap(clientX, clientY) {
+// ── Core Interaction ──────────────────────────────────────────────────────────
+
+function getCanvasRelative(clientX, clientY) {
   const rect = document.getElementById('game-canvas').getBoundingClientRect();
-  const sx = clientX - rect.left;
-  const sy = clientY - rect.top;
-  const { x, y } = screenToTile(sx, sy);
+  return { sx: clientX - rect.left, sy: clientY - rect.top };
+}
+
+function handleTap(clientX, clientY) {
+  const { sx, sy } = getCanvasRelative(clientX, clientY);
+  const { x, y }   = screenToTile(sx, sy);
   interactTile(x, y);
   if (onTileInteract) onTileInteract(x, y);
 }
 
-// ── Tooltip ──
-function updateTooltip(clientX, clientY) {
-  const el   = document.getElementById('tile-tooltip');
-  if (!el) return;
-  const rect = document.getElementById('game-canvas').getBoundingClientRect();
-  const sx = clientX - rect.left;
-  const sy = clientY - rect.top;
-  const { x, y } = screenToTile(sx, sy);
+function fireTileInspect(clientX, clientY) {
+  const { sx, sy } = getCanvasRelative(clientX, clientY);
+  const { x, y }   = screenToTile(sx, sy);
+  document.dispatchEvent(new CustomEvent('tileInspect', { detail: { x, y, clientX, clientY } }));
+}
 
-  if (!isWithinNest(x, y)) { el.classList.remove('visible'); return; }
+// ── Canvas hover tooltip ──────────────────────────────────────────────────────
 
+let lastTooltipKey = null;
+
+function scheduleCanvasTooltip(clientX, clientY) {
+  const { sx, sy } = getCanvasRelative(clientX, clientY);
+  const { x, y }   = screenToTile(sx, sy);
+  const key        = `${x},${y}`;
+
+  if (!isWithinNest(x, y)) { hideFloatTooltip(); lastTooltipKey = null; return; }
   const tile = getTile(x, y);
-  if (!tile.revealed || tile.mined) { el.classList.remove('visible'); return; }
+  if (!tile.revealed || tile.mined) { hideFloatTooltip(); lastTooltipKey = null; return; }
 
-  const def = TILE_DEFS[tile.type];
-  if (!def) { el.classList.remove('visible'); return; }
+  if (key === lastTooltipKey) {
+    // Already showing this tile — just reposition
+    const floatEl = document.getElementById('float-tooltip');
+    if (floatEl?.classList.contains('visible')) {
+      // reposition happens in infoSystem via scheduleFloatTooltip
+    }
+    return;
+  }
 
-  const maxHp = def.hp || 1;
-  let content = `<strong>${def.label}</strong>`;
-  if (!tile.mined && def.hp > 0) content += `<br>HP: ${Math.ceil(tile.hp)}/${maxHp}`;
-  if (def.reward) content += `<br>Yields: ${Object.entries(def.reward).map(([r,a])=>`${a} ${r}`).join(', ')}`;
-  if (def.isEnemy) content += `<br><span style="color:#cc4444">ENEMY</span>`;
-
-  el.innerHTML = content;
-  el.style.left = (sx + 12) + 'px';
-  el.style.top  = (sy - 8)  + 'px';
-  el.classList.add('visible');
+  lastTooltipKey = key;
+  // Dispatch so main.js can build the rich content
+  document.dispatchEvent(new CustomEvent('tileHover', { detail: { x, y, clientX, clientY } }));
 }

@@ -100,6 +100,14 @@ Mobile: Pinch-to-zoom (two-finger gesture) to zoom in and out of the colony over
 
 Desktop: Mouse scroll wheel to zoom in/out.
 
+Information Retrieval & Tooltips (Emergent Storytelling):
+
+Concept: Every interactive UI element (upgrades, buttons) and canvas object (specific dirt tiles, enemies, special resources) MUST be queryable to provide stats, lore, or flavor text to build an emergent narrative.
+
+Mobile: Implement a "Long-Press" (tap and hold) gesture OR a dedicated, toggleable "Inspect Mode" button. When inspecting, tapping an element opens a stylized tooltip or bottom-sheet modal without triggering its primary action (like digging).
+
+Desktop: Utilize smooth hover events for HTML UI elements. For the Canvas, track mouse coordinates and display a floating tooltip near the cursor when resting on interesting tiles or entities for a brief moment.
+
 UI Navigation:
 
 Mobile: Use bottom navigation bars, collapsible side-menus, or modal overlays for Upgrades, Skills, and Prestige to maximize the screen real estate dedicated to the Canvas.

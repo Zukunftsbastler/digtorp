@@ -65,9 +65,17 @@
 
   <main id="game-main">
     <canvas id="game-canvas"></canvas>
-    <div id="tile-tooltip"></div>
     <div id="notifications"></div>
+    <button id="inspect-btn" title="Inspect Mode — tap tiles for lore &amp; stats">?</button>
   </main>
+
+  <!-- Desktop floating tooltip (canvas + HTML elements) -->
+  <div id="float-tooltip"></div>
+
+  <!-- Info sheet backdrop (mobile) -->
+  <div id="info-sheet-backdrop"></div>
+  <!-- Info sheet (mobile long-press / inspect tap) -->
+  <div id="info-sheet"></div>
 
   <nav id="bottom-nav">
     <button class="nav-btn active" data-panel="mine">

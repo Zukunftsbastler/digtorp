@@ -22,7 +22,14 @@
       "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d3.png --window-size 1280,800 \"http://localhost:8743/?v=2\")",
       "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d4.png --window-size 1280,800 \"http://localhost:8743/?v=3\")",
       "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-mobile2.png --window-size 390,844 \"http://localhost:8743/?v=4\")",
-      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d5.png --window-size 1280,800 \"http://localhost:8743/?v=4\")"
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp-d5.png --window-size 1280,800 \"http://localhost:8743/?v=4\")",
+      "Bash(python3 -m http.server 8765)",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp_test.png \"http://localhost:8765/\")",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp_mobile.png --window-size 390,844 \"http://localhost:8765/\")",
+      "Bash(pkill -f \"firefox.*8765\")",
+      "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp_mobile2.png --window-size 390,844 \"http://localhost:8765/\")",
+      "Bash(grep -v \"^$\")",
+      "Bash(pkill -f \"python3 -m http.server 8765\")"
     ]
   }
 }
