@@ -30,6 +30,45 @@ This is how your kind survives. Not by individual memory, but by accumulated cha
 
 ---
 
+## Local Development Server
+
+The game uses ES modules (`<script type="module">`), which browsers block over the `file://` protocol. You must serve the files over HTTP.
+
+### Start the server
+
+```bash
+cd /Users/macadmin/Games/Digtorp
+python3 -m http.server 8080 &
+```
+
+Then open **http://localhost:8080** in your browser.
+
+### Stop the server
+
+```bash
+# Option 1 — kill by process name
+pkill -f "python3 -m http.server 8080"
+
+# Option 2 — find the PID and kill it manually
+lsof -ti :8080 | xargs kill
+```
+
+### Restart the server (stop + start in one line)
+
+```bash
+pkill -f "python3 -m http.server 8080"; python3 -m http.server 8080 &
+```
+
+### Check whether the server is running
+
+```bash
+lsof -i :8080
+```
+
+> **Tip:** Adding `&` at the end runs the server in the background so you keep your terminal prompt. Omit it if you want log output in the foreground (press `Ctrl+C` to stop).
+
+---
+
 ## How to Play
 
 | Action | Mobile | Desktop |

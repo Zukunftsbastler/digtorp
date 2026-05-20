@@ -36,6 +36,8 @@ function makeInitialState() {
 
     colony: {
       strength: 1,
+      population: 100,
+      maxPopulation: 100,
     },
 
     prestige: {
@@ -72,6 +74,8 @@ function makeInitialState() {
     // Transient, not saved:
     particles: [],
     floatingTexts: [],
+    entities: [],
+    _nextEntityId: 0,
   };
 }
 
@@ -155,6 +159,7 @@ export function formatNum(n) {
 
 export function formatRate(perSec) {
   if (perSec <= 0) return '';
+  if (perSec < 100) return '+' + perSec.toFixed(1) + '/s';
   return '+' + formatNum(perSec) + '/s';
 }
 

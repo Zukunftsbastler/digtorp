@@ -29,7 +29,15 @@
       "Bash(pkill -f \"firefox.*8765\")",
       "Bash(/Applications/Firefox.app/Contents/MacOS/firefox --headless --screenshot /tmp/digtorp_mobile2.png --window-size 390,844 \"http://localhost:8765/\")",
       "Bash(grep -v \"^$\")",
-      "Bash(pkill -f \"python3 -m http.server 8765\")"
+      "Bash(pkill -f \"python3 -m http.server 8765\")",
+      "Bash(git remote *)",
+      "Bash(git push *)",
+      "Bash(python3 -m http.server 8080)",
+      "Bash(echo \"PID: $!\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/index.html)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/js/workers.js)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/js/mapGen.js)",
+      "Bash(pkill -f \"python3 -m http.server 8080\")"
     ]
   }
 }

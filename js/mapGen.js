@@ -20,10 +20,10 @@ export const TILE_DEFS = {
   fungi_vein:     { hp: 4,  color: '#6b2aa0', rim: '#9b3fd8', label: 'Fungi Cluster',  reward: { fungi: 3 } },
   dew_pool:       { hp: 3,  color: '#0080a0', rim: '#00b4d8', label: 'Dew Pool',       reward: { dewDrops: 3 } },
   chitin_deposit: { hp: 5,  color: '#7a3800', rim: '#b55a1a', label: 'Chitin Deposit', reward: { chitin: 4 } },
-  enemy_spider:   { hp: 15, color: '#8B0000', rim: '#cc2200', label: 'Spider',         reward: { chitin: 5,  biomass: 3 }, isEnemy: true },
-  enemy_centipede:{ hp: 30, color: '#600000', rim: '#a01800', label: 'Centipede',      reward: { chitin: 12, biomass: 8 }, isEnemy: true },
-  enemy_beetle:   { hp: 50, color: '#400000', rim: '#800000', label: 'Beetle Grub',    reward: { chitin: 20, royalJelly: 1 }, isEnemy: true },
-  boss_spider:    { hp: 150,color: '#200000', rim: '#600000', label: 'GIANT SPIDER',   reward: { chitin: 60, royalJelly: 3 }, isEnemy: true, isBoss: true },
+  enemy_spider:   { hp: 15, color: '#8B0000', rim: '#cc2200', label: 'Spider',         reward: { chitin: 5,  biomass: 3 }, isEnemy: true, strength: 3  },
+  enemy_centipede:{ hp: 30, color: '#600000', rim: '#a01800', label: 'Centipede',      reward: { chitin: 12, biomass: 8 }, isEnemy: true, strength: 8  },
+  enemy_beetle:   { hp: 50, color: '#400000', rim: '#800000', label: 'Beetle Grub',    reward: { chitin: 20, royalJelly: 1 }, isEnemy: true, strength: 15 },
+  boss_spider:    { hp: 150,color: '#200000', rim: '#600000', label: 'GIANT SPIDER',   reward: { chitin: 60, royalJelly: 3 }, isEnemy: true, isBoss: true, strength: 35 },
 };
 
 const SOIL_TABLE_NEAR  = [
@@ -198,7 +198,7 @@ function spawnParticles(x, y, color) {
   }
 }
 
-function spawnFloatingText(x, y, text) {
+function spawnFloatingText(x, y, text, color) {
   State.floatingTexts.push({
     text,
     x: x + 0.5 + (Math.random() - 0.5) * 0.4,
@@ -207,6 +207,7 @@ function spawnFloatingText(x, y, text) {
     opacity: 1,
     age: 0,
     maxAge: 1.4,
+    color: color || '#f0d080',
   });
 }
 
@@ -222,18 +223,26 @@ export function interactTile(x, y) {
   const def = TILE_DEFS[tile.type];
 
   if (def?.isEnemy) {
-    const dmg = State.colony.strength * State.mult.combatStrength;
-    tile.hp -= dmg;
-    spawnParticles(x, y, def.color);
-
-    if (tile.hp <= 0) {
-      tile.mined = true;
-      State.stats.enemiesDefeated++;
-      spawnReward(x, y, def.reward);
-      spawnParticles(x, y, '#ff4444');
-      revealNeighbors(x, y);
-      notify(`${def.label} defeated!`);
-      checkMilestones();
+    const winProb = calcWinProb(tile.type);
+    if (Math.random() < winProb) {
+      const dmg = State.colony.strength;
+      tile.hp -= dmg;
+      spawnParticles(x, y, def.color);
+      spawnFloatingText(x, y, `-${Math.ceil(dmg)} HP`, '#ff8844');
+      if (tile.hp <= 0) {
+        tile.mined = true;
+        State.stats.enemiesDefeated++;
+        spawnReward(x, y, def.reward);
+        spawnParticles(x, y, '#ff4444');
+        revealNeighbors(x, y);
+        notify(`${def.label} defeated!`);
+        checkMilestones();
+      }
+    } else {
+      const loss = getPopLossOnFail(tile.type);
+      State.colony.population = Math.max(0, State.colony.population - loss);
+      spawnFloatingText(x, y, `-${loss} pop!`, '#ff4444');
+      notify(`${def.label} repelled your attack! -${loss} population`);
     }
     storeTile(x, y, tile);
     return true;
@@ -281,24 +290,19 @@ export function expandNest() {
   s.map.nestRadius += 4;
   s.map.expansions++;
 
-  // Reveal the new ring
-  const r = s.map.nestRadius;
-  for (let x = -r; x <= r; x++) {
-    for (let y = -r; y <= r; y++) {
-      if (!isWithinNest(x, y)) continue;
-      const tile = getTile(x, y);
-      if (!tile.revealed) {
-        // Only reveal if adjacent to a mined tile
-        const neighbors = [[0,1],[0,-1],[1,0],[-1,0]];
-        const adjMined = neighbors.some(([dx,dy]) => {
-          const nk = `${x+dx},${y+dy}`;
-          return s.map.tiles[nk]?.mined;
-        });
-        if (adjMined) {
-          tile.revealed = true;
-          storeTile(x, y, tile);
-        }
-      }
+  // Reveal new frontier: walk every stored mined tile and expose its unreveled neighbors
+  const dirs8 = [[0,1],[0,-1],[1,0],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+  for (const storedTile of Object.values(s.map.tiles)) {
+    if (!storedTile.mined) continue;
+    for (const [dx, dy] of dirs8) {
+      const nx = storedTile.x + dx, ny = storedTile.y + dy;
+      if (!isWithinNest(nx, ny)) continue;
+      const nk = `${nx},${ny}`;
+      if (s.map.tiles[nk]?.revealed) continue;
+      const nTile = getTile(nx, ny);
+      nTile.revealed = true;
+      storeTile(nx, ny, nTile);
+      s.stats.tilesRevealed++;
     }
   }
   notify('Territory expanded!');
@@ -325,6 +329,49 @@ function checkMilestones() {
   const tiles = s.stats.tilesRevealed;
   if (tiles === 20)  notify('Explorer! 20 tiles revealed.');
   if (tiles === 100) { addResource('royalJelly', 1); notify('100 tiles revealed! +1 Royal Jelly'); }
+}
+
+export function calcWinProb(tileType) {
+  const def = TILE_DEFS[tileType];
+  if (!def?.isEnemy) return 1;
+  const s = Math.max(1, State.colony.strength);
+  const e = def.strength || 10;
+  return Math.min(0.95, Math.max(0.05, s / (s + e)));
+}
+
+export function getPopLossOnFail(tileType) {
+  const def = TILE_DEFS[tileType];
+  if (!def?.isEnemy) return 0;
+  return Math.max(1, Math.ceil((def.strength || 10) / 8));
+}
+
+// Used by entity workers — does NOT auto-reward (entity carries loot back to nest).
+export function damageTile(x, y, amount) {
+  const key = `${x},${y}`;
+  const tile = State.map.tiles[key];
+  if (!tile || !tile.revealed || tile.mined) return null;
+  const def = TILE_DEFS[tile.type];
+  if (!def) return null;
+
+  tile.hp -= amount;
+
+  if (tile.hp <= 0) {
+    tile.mined = true;
+    if (def.isEnemy) {
+      State.stats.enemiesDefeated++;
+      notify(`${def.label} defeated by your workers!`);
+      spawnParticles(x, y, '#ff4444');
+    } else {
+      spawnParticles(x, y, def.color);
+    }
+    revealNeighbors(x, y);
+    checkMilestones();
+    storeTile(x, y, tile);
+    return { destroyed: true, reward: def.reward ? { ...def.reward } : {} };
+  }
+
+  storeTile(x, y, tile);
+  return { destroyed: false };
 }
 
 export function notify(msg) {

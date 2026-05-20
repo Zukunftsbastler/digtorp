@@ -5,6 +5,14 @@ const TILE_SIZE = 40;
 let canvas, ctx;
 let dpr = 1;
 
+const ENTITY_COLORS = {
+  workerAnt:     { body: '#8B6000', rim: '#c09000' },
+  termiteDigger: { body: '#7a5000', rim: '#a07000' },
+  fungusFarmer:  { body: '#6a3aA0', rim: '#9b3fd8' },
+  dewCollector:  { body: '#007090', rim: '#00aad0' },
+  soldierAnt:    { body: '#9a2000', rim: '#cc4400' },
+};
+
 export function initRenderer(canvasEl) {
   canvas = canvasEl;
   resizeCanvas();
@@ -296,6 +304,9 @@ export function render() {
   // Nest boundary ring
   drawNestBorder();
 
+  // Entities (ants / workers on the map)
+  renderEntities();
+
   // Particles
   renderParticles();
   // Floating texts
@@ -363,6 +374,47 @@ function drawNestBorder() {
   ctx.restore();
 }
 
+function renderEntities() {
+  const tileS = ts();
+  for (const e of State.entities) {
+    const ex = e.x + (e.animOffX || 0);
+    const ey = e.y + (e.animOffY || 0);
+    const { x, y } = worldToScreen(ex, ey);
+
+    const col = ENTITY_COLORS[e.type] || { body: '#8B6000', rim: '#c09000' };
+    const r = tileS * 0.16;
+
+    // Body
+    ctx.fillStyle = col.body;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = col.rim;
+    ctx.lineWidth = Math.max(1, tileS * 0.03);
+    ctx.stroke();
+
+    // Small dot when carrying payload
+    if (e.state === 'returning' && Object.keys(e.payload || {}).length > 0) {
+      ctx.fillStyle = '#ffdd44';
+      ctx.beginPath();
+      ctx.arc(x + r * 0.65, y - r * 0.65, r * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // HP bar (only when damaged)
+    if (e.hp < e.maxHp) {
+      const bw = r * 2.8;
+      const bh = Math.max(2, tileS * 0.05);
+      const bx = x - bw / 2;
+      const by = y - r - bh - 2;
+      ctx.fillStyle = '#400000';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#44cc44';
+      ctx.fillRect(bx, by, bw * (e.hp / e.maxHp), bh);
+    }
+  }
+}
+
 function renderParticles() {
   for (const p of State.particles) {
     ctx.globalAlpha = p.opacity;
@@ -383,7 +435,7 @@ function renderFloatingTexts() {
     // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.fillText(ft.text, x + 1, y + 1);
-    ctx.fillStyle = '#f0d080';
+    ctx.fillStyle = ft.color || '#f0d080';
     ctx.fillText(ft.text, x, y);
   }
   ctx.globalAlpha = 1;

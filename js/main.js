@@ -1,14 +1,17 @@
-import { State, saveGame, loadGame, resetGame, formatNum, formatRate, recalcMultipliers, addResource } from './state.js';
-import { initMap, getTile, TILE_DEFS, getExpansionCost, expandNest, notify } from './mapGen.js';
+import { State, saveGame, loadGame, resetGame, formatNum, formatRate, recalcMultipliers, addResource, canAfford } from './state.js';
+import { initMap, getTile, TILE_DEFS, getExpansionCost, expandNest, notify, calcWinProb, getPopLossOnFail } from './mapGen.js';
 import { initRenderer, render, resizeCanvas, updateParticles, updateFloatingTexts } from './renderer.js';
 import { initInput, handleKeyboardPan, setInspectMode, getInspectMode } from './input.js';
 import { startLoop } from './gameLoop.js';
-import { WORKER_DEFS, getWorkerCost, buyWorker, getPassiveRates, tickWorkers } from './workers.js';
+import { WORKER_DEFS, getWorkerCost, buyWorker, getPassiveRates, tickWorkers, initEntities } from './workers.js';
 import { UPGRADE_DEFS, buyUpgrade, canBuyUpgrade, isUpgradeVisible } from './upgrades.js';
 import { SKILL_DEFS, SKILL_LAYOUT, buySkill, isSkillUnlocked, isSkillAvailable } from './skillTree.js';
 import { MUTATION_DEFS, calcPrestigeEP, canPrestige, doPrestige, buyMutation, getAvailableBiomes } from './prestige.js';
 import { TILE_LORE, RESOURCE_LORE, WORKER_LORE, UPGRADE_LORE, SKILL_LORE, EXPAND_LORE } from './lore.js';
 import { initInfoSystem, showInfoSheet, showFloatTooltip, scheduleFloatTooltip, hideFloatTooltip, bindHoverInfo } from './infoSystem.js';
+
+const RES_IDS = ['dirt','biomass','nectar','fungi','chitin','dewDrops','royalJelly'];
+const RES_ITEM_IDS = { dirt:'dirt', biomass:'biomass', nectar:'nectar', fungi:'fungi', chitin:'chitin', dewDrops:'dew', royalJelly:'royaljelly' };
 
 // ── Bootstrap ──────────────────────────────────────────────────────────────
 
@@ -25,6 +28,7 @@ if (!Object.keys(State.map.tiles).length) {
   initMap();
 }
 recalcMultipliers();
+initEntities();
 
 if (offlineSecs && offlineSecs > 5) {
   applyOfflineGains(offlineSecs);
@@ -48,11 +52,29 @@ refreshUI();
 
 // ── Game Update ────────────────────────────────────────────────────────────
 
+let _gameOver = false;
+
 function update(dt) {
   handleKeyboardPan(dt);
   tickWorkers(dt);
   updateParticles(dt);
   updateFloatingTexts(dt);
+
+  if (!_gameOver && State.colony.population <= 0) {
+    _gameOver = true;
+    showModal(
+      'Colony Collapse!',
+      'Your colony has lost all its population. The ant empire crumbles to dust.',
+      () => {
+        resetGame();
+        initMap();
+        initEntities();
+        buildAllPanels();
+        _gameOver = false;
+        notify('A new colony rises from the ashes.');
+      }
+    );
+  }
 }
 
 // ── Inspect Button ─────────────────────────────────────────────────────────────
@@ -75,6 +97,18 @@ function buildTileContent(x, y) {
   const stats = [];
   if (def.isEnemy) {
     stats.push({ label: 'HP', value: `${Math.ceil(tile.hp)} / ${def.hp}`, color: '#cc4444' });
+    const winProb = calcWinProb(tile.type);
+    const popLoss = getPopLossOnFail(tile.type);
+    stats.push({
+      label: 'Win Chance',
+      value: `${Math.round(winProb * 100)}%`,
+      color: winProb >= 0.7 ? '#44cc44' : winProb >= 0.4 ? '#ffaa00' : '#cc4444',
+    });
+    stats.push({
+      label: 'Pop Risk',
+      value: `-${popLoss} on loss`,
+      color: '#cc8844',
+    });
   } else if (def.hp > 0) {
     stats.push({ label: 'HP', value: `${Math.ceil(tile.hp)} / ${def.hp}` });
   }
@@ -155,9 +189,6 @@ function applyOfflineGains(seconds) {
 
 // ── Resource Bar UI ────────────────────────────────────────────────────────
 
-const RES_IDS = ['dirt','biomass','nectar','fungi','chitin','dewDrops','royalJelly'];
-const RES_ITEM_IDS = { dirt:'dirt', biomass:'biomass', nectar:'nectar', fungi:'fungi', chitin:'chitin', dewDrops:'dew', royalJelly:'royaljelly' };
-
 function refreshUI() {
   const rates = getPassiveRates();
 
@@ -180,10 +211,49 @@ function refreshUI() {
   const strengthEl = document.getElementById('colony-strength-display');
   if (strengthEl) strengthEl.textContent = `Str: ${State.colony.strength}`;
 
+  const statsStrEl = document.getElementById('stats-colony-strength');
+  if (statsStrEl) statsStrEl.textContent = State.colony.strength;
+
+  const pop = State.colony.population;
+  const maxPop = State.colony.maxPopulation;
+  const popEl = document.getElementById('pop-display');
+  if (popEl) {
+    popEl.textContent = `Pop: ${pop}/${maxPop}`;
+    popEl.style.color = pop < 25 ? '#cc4444' : pop < 50 ? '#ffaa00' : '';
+  }
+  const statsPopEl = document.getElementById('stats-population');
+  if (statsPopEl) statsPopEl.textContent = `${pop}/${maxPop}`;
+
   const rjEl = document.getElementById('rj-display');
   if (rjEl) rjEl.textContent = State.resources.royalJelly > 0
     ? `(${formatNum(State.resources.royalJelly)} RJ)`
     : '';
+
+  // Dynamically update worker card affordability without a full rebuild
+  document.querySelectorAll('.card[data-worker-id]').forEach(card => {
+    const id = card.dataset.workerId;
+    const cost = getWorkerCost(id);
+    const afford = canAfford(cost);
+    card.classList.toggle('affordable', afford);
+    card.classList.toggle('unaffordable', !afford);
+    const btn = card.querySelector('.btn');
+    if (btn) btn.disabled = !afford;
+    const costEl = card.querySelector('.card-cost');
+    if (costEl) costEl.classList.toggle('unaffordable', !afford);
+  });
+
+  // Dynamically update upgrade card affordability without a full rebuild
+  document.querySelectorAll('.card[data-upgrade-id]').forEach(card => {
+    const id = card.dataset.upgradeId;
+    if (State.upgrades[id]) return;
+    const afford = canBuyUpgrade(id);
+    card.classList.toggle('affordable', afford);
+    card.classList.toggle('unaffordable', !afford);
+    const btn = card.querySelector('.btn');
+    if (btn) btn.disabled = !afford;
+    const costEl = card.querySelector('.card-cost');
+    if (costEl) costEl.classList.toggle('unaffordable', !afford);
+  });
 }
 
 // ── Panel System ───────────────────────────────────────────────────────────
@@ -335,6 +405,8 @@ function buildMinePanel() {
   sc.style.gap = '4px';
   sc.innerHTML = `
     <div class="card-name">Colony Stats</div>
+    <div class="card-desc">Colony strength: <span id="stats-colony-strength">${State.colony.strength}</span></div>
+    <div class="card-desc">Population: <span id="stats-population">${State.colony.population}/${State.colony.maxPopulation}</span></div>
     <div class="card-desc">Tiles revealed: ${State.stats.tilesRevealed}</div>
     <div class="card-desc">Total dirt mined: ${formatNum(State.stats.totalDirtMined)}</div>
     <div class="card-desc">Enemies defeated: ${State.stats.enemiesDefeated}</div>
@@ -382,8 +454,7 @@ function buildWorkersPanel() {
   for (const [id, def] of Object.entries(WORKER_DEFS)) {
     const count   = State.workers[id].count;
     const cost    = getWorkerCost(id);
-    const afford  = (State.resources.dirt || 0) >= (cost.dirt || 0) &&
-      (!cost.chitin || (State.resources.chitin || 0) >= cost.chitin);
+    const afford  = canAfford(cost);
 
     // Hide dew/fungus workers until unlocks
     if (id === 'dewCollector'  && !State.upgrades['dewHarvesting'])    continue;
@@ -391,6 +462,7 @@ function buildWorkersPanel() {
 
     const card = document.createElement('div');
     card.className = `card ${afford ? 'affordable' : 'unaffordable'}`;
+    card.dataset.workerId = id;
 
     const icon = document.createElement('div');
     icon.className = 'card-icon';
@@ -472,6 +544,7 @@ function buildUpgradesPanel() {
 
     const card = document.createElement('div');
     card.className = `card ${purchased ? 'purchased' : afford ? 'affordable' : 'unaffordable'}`;
+    card.dataset.upgradeId = def.id;
 
     const icon = document.createElement('div');
     icon.className = 'card-icon';
@@ -611,6 +684,23 @@ function buildSkillsPanel() {
   }
 
   body.appendChild(tree);
+
+  const resetBtn = document.createElement('button');
+  resetBtn.className = 'btn danger';
+  resetBtn.style.cssText = 'width:100%;margin-top:16px;';
+  resetBtn.textContent = 'Hard Reset';
+  resetBtn.onclick = () => showModal(
+    'Hard Reset?',
+    'This deletes ALL progress including prestige. Are you sure?',
+    () => {
+      resetGame();
+      initMap();
+      initEntities();
+      buildAllPanels();
+      notify('Game reset.');
+    }
+  );
+  body.appendChild(resetBtn);
 }
 
 // ── Swarm / Prestige Panel ──
