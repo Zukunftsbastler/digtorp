@@ -250,7 +250,7 @@ function getCanvasRelative(clientX, clientY) {
 function handleTap(clientX, clientY) {
   const { sx, sy } = getCanvasRelative(clientX, clientY);
   const { x, y }   = screenToTile(sx, sy);
-  interactTile(x, y);
+  interactTile(x, y, true);
   if (onTileInteract) onTileInteract(x, y);
 }
 

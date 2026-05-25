@@ -38,6 +38,9 @@ function makeInitialState() {
       strength: 1,
       population: 100,
       maxPopulation: 100,
+      miningPower: 1,
+      nestHp: 100,
+      nestMaxHp: 100,
     },
 
     prestige: {
@@ -69,6 +72,7 @@ function makeInitialState() {
       combatStrength: 1,
       upgradeCost: 1,
       expansionCost: 1,
+      miningPower: 1,
     },
 
     // Transient, not saved:
@@ -76,6 +80,8 @@ function makeInitialState() {
     floatingTexts: [],
     entities: [],
     _nextEntityId: 0,
+    beetleAuras: [],
+    enemySpawnQueue: [],
   };
 }
 
@@ -91,6 +97,7 @@ export function recalcMultipliers() {
   m.combatStrength  = 1;
   m.upgradeCost     = 1;
   m.expansionCost   = 1;
+  m.miningPower     = 1;
 
   if (s.upgrades['strongMandibles'])  m.clickPower      *= 2;
   if (s.upgrades['sharpMandibles'])   m.clickPower      *= 2;
@@ -119,6 +126,13 @@ export function recalcMultipliers() {
     (1 + s.workers.soldierAnt.count * 8) * m.combatStrength
   );
   if (s.skills['military1_bonus']) s.colony.strength += 10;
+
+  // Mining Power: strongMandibles → 2, titaniumJaws → 3, deepDigger mutation → +1
+  m.miningPower = 1;
+  if (s.upgrades['strongMandibles']) m.miningPower = 2;
+  if (s.upgrades['titaniumJaws'])    m.miningPower = 3;
+  if (s.prestige?.mutations?.['deepDigger']) m.miningPower += 1;
+  s.colony.miningPower = m.miningPower;
 }
 
 export function getResource(name) {
@@ -179,6 +193,10 @@ export function saveGame() {
         nestRadius:  s.map.nestRadius,
         expansions:  s.map.expansions,
       },
+      colony: {
+        nestHp:    s.colony.nestHp,
+        nestMaxHp: s.colony.nestMaxHp,
+      },
       prestige:  JSON.parse(JSON.stringify(s.prestige)),
       stats:     { ...s.stats },
       lastSave:  Date.now(),
@@ -217,6 +235,11 @@ export function loadGame() {
       s.map.tiles      = data.map.tiles      || {};
       s.map.nestRadius = data.map.nestRadius || 5;
       s.map.expansions = data.map.expansions || 0;
+    }
+
+    if (data.colony) {
+      if (data.colony.nestHp    != null) s.colony.nestHp    = data.colony.nestHp;
+      if (data.colony.nestMaxHp != null) s.colony.nestMaxHp = data.colony.nestMaxHp;
     }
 
     // camera is transient — don't restore it from save

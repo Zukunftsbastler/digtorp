@@ -37,7 +37,8 @@
       "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/index.html)",
       "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/js/workers.js)",
       "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/js/mapGen.js)",
-      "Bash(pkill -f \"python3 -m http.server 8080\")"
+      "Bash(pkill -f \"python3 -m http.server 8080\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/)"
     ]
   }
 }

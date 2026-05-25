@@ -44,6 +44,13 @@ export const MUTATION_DEFS = [
     cost: 4,
     stackable: false,
   },
+  {
+    id: 'deepDigger',
+    label: 'Deep Digger',
+    desc: '+1 Mining Power permanently. Allows excavating Granite and other ultra-hard formations.',
+    cost: 3,
+    stackable: false,
+  },
 ];
 
 const DEFS_BY_ID = Object.fromEntries(MUTATION_DEFS.map(d => [d.id, d]));

@@ -1,5 +1,5 @@
 import { State, saveGame, loadGame, resetGame, formatNum, formatRate, recalcMultipliers, addResource, canAfford } from './state.js';
-import { initMap, getTile, TILE_DEFS, getExpansionCost, expandNest, notify, calcWinProb, getPopLossOnFail } from './mapGen.js';
+import { initMap, getTile, TILE_DEFS, getExpansionInfo, notify, calcWinProb, getPopLossOnFail } from './mapGen.js';
 import { initRenderer, render, resizeCanvas, updateParticles, updateFloatingTexts } from './renderer.js';
 import { initInput, handleKeyboardPan, setInspectMode, getInspectMode } from './input.js';
 import { startLoop } from './gameLoop.js';
@@ -224,6 +224,19 @@ function refreshUI() {
   const statsPopEl = document.getElementById('stats-population');
   if (statsPopEl) statsPopEl.textContent = `${pop}/${maxPop}`;
 
+  // Mining power display
+  const mpEl = document.getElementById('mining-power-display');
+  if (mpEl) mpEl.textContent = `MP: ${State.colony.miningPower}`;
+
+  // Nest HP display
+  const nestHpEl = document.getElementById('nest-hp-display');
+  if (nestHpEl) {
+    const nhp = Math.ceil(State.colony.nestHp);
+    const nmhp = State.colony.nestMaxHp;
+    nestHpEl.textContent = `Nest: ${nhp}/${nmhp}`;
+    nestHpEl.style.color = nhp < nmhp * 0.3 ? '#cc4444' : nhp < nmhp * 0.6 ? '#ffaa00' : '';
+  }
+
   const rjEl = document.getElementById('rj-display');
   if (rjEl) rjEl.textContent = State.resources.royalJelly > 0
     ? `(${formatNum(State.resources.royalJelly)} RJ)`
@@ -368,35 +381,41 @@ function buildMinePanel() {
   if (!body) return;
   body.innerHTML = '';
 
-  const cost = getExpansionCost();
-  const canExp = (State.resources.dirt || 0) >= cost.dirt &&
-    (!cost.biomass || (State.resources.biomass || 0) >= cost.biomass);
+  const expInfo = getExpansionInfo();
+  const barFill = Math.min(100, expInfo.pctCleared);
+  const barColor = expInfo.pctCleared >= 92 ? '#44cc88' : expInfo.pctCleared >= 60 ? '#d4a017' : '#7a5c10';
 
   const ec = document.createElement('div');
   ec.className = 'expand-card';
   ec.innerHTML = `
-    <h3>Expand Territory</h3>
-    <p>Current radius: ${State.map.nestRadius} tiles &mdash; Expansions: ${State.map.expansions}</p>
-    <div class="expand-cost">Cost: ${formatNum(cost.dirt)} dirt${cost.biomass ? ` + ${formatNum(cost.biomass)} biomass` : ''}</div>
-    <button class="btn primary" id="btn-expand" ${canExp ? '' : 'disabled'}>Expand Nest (+4 radius)</button>
+    <h3>Territory <span style="font-size:11px;color:var(--text-dim);font-weight:normal">Expansion ${expInfo.level}</span></h3>
+    <p style="margin:2px 0">Radius: ${expInfo.nestRadius} tiles${expInfo.atMax ? ' &mdash; <span style="color:#44cc88">fully expanded</span>' : ''}</p>
+    <div style="margin:6px 0 2px;font-size:11px;color:var(--text-dim)">
+      Area cleared: <strong style="color:${barColor}">${expInfo.pctCleared}%</strong>
+      ${expInfo.atMax ? '' : '&mdash; auto-expands at 92%'}
+    </div>
+    <div style="background:#1a1a2a;border-radius:4px;height:8px;overflow:hidden;margin-bottom:4px">
+      <div style="background:${barColor};width:${barFill}%;height:100%;transition:width 0.3s"></div>
+    </div>
   `;
   body.appendChild(ec);
 
-  document.getElementById('btn-expand')?.addEventListener('click', () => {
-    if (expandNest()) buildMinePanel();
+  bindHoverInfo(ec, () => {
+    const info = getExpansionInfo();
+    return {
+      title:    `Territory (Expansion ${info.level})`,
+      category: 'Status',
+      color:    '#d4a017',
+      lore:     EXPAND_LORE.lore,
+      stats: [
+        { label: 'Expansion level', value: `${info.level}` },
+        { label: 'Nest radius',     value: `${info.nestRadius} tiles` },
+        { label: 'Area cleared',    value: `${info.pctCleared}%` },
+        { label: 'Auto-expands at', value: info.atMax ? 'maxed' : '92% cleared' },
+      ],
+      tip: EXPAND_LORE.tip,
+    };
   });
-
-  bindHoverInfo(ec, () => ({
-    title:    'Expand Territory',
-    category: 'Action',
-    color:    '#d4a017',
-    lore:     EXPAND_LORE.lore,
-    stats: [
-      { label: 'Radius after', value: `+4 → ${State.map.nestRadius + 4} tiles` },
-      { label: 'Cost',         value: `${formatNum(getExpansionCost().dirt)} Dirt${getExpansionCost().biomass ? ` + ${formatNum(getExpansionCost().biomass)} Biomass` : ''}` },
-    ],
-    tip: EXPAND_LORE.tip,
-  }));
 
   // Stats card
   const sc = document.createElement('div');
@@ -407,6 +426,7 @@ function buildMinePanel() {
     <div class="card-name">Colony Stats</div>
     <div class="card-desc">Colony strength: <span id="stats-colony-strength">${State.colony.strength}</span></div>
     <div class="card-desc">Population: <span id="stats-population">${State.colony.population}/${State.colony.maxPopulation}</span></div>
+    <div class="card-desc">Mining Power: <strong>${State.colony.miningPower}</strong> &nbsp;|&nbsp; Nest HP: ${Math.ceil(State.colony.nestHp)}/${State.colony.nestMaxHp}</div>
     <div class="card-desc">Tiles revealed: ${State.stats.tilesRevealed}</div>
     <div class="card-desc">Total dirt mined: ${formatNum(State.stats.totalDirtMined)}</div>
     <div class="card-desc">Enemies defeated: ${State.stats.enemiesDefeated}</div>

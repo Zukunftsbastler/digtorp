@@ -10,38 +10,42 @@ function tileRand(x, y, seed, offset = 0) {
 }
 
 export const TILE_DEFS = {
-  nest:           { hp: 0,  color: '#3d1a00', rim: '#6b3000', label: 'Nest',          reward: null },
-  dirt:           { hp: 3,  color: '#7a5c10', rim: '#9a7820', label: 'Dirt',           reward: { dirt: 2 } },
-  rock:           { hp: 6,  color: '#4a4a5a', rim: '#666677', label: 'Rock',           reward: { dirt: 1 } },
-  cavern:         { hp: 0,  color: '#111128', rim: '#22224a', label: 'Cavern',         reward: null },
-  dirt_vein:      { hp: 4,  color: '#9a7820', rim: '#c09a28', label: 'Rich Dirt',      reward: { dirt: 8, biomass: 2 } },
-  biomass_vein:   { hp: 3,  color: '#3a6e35', rim: '#5a9e50', label: 'Biomass',        reward: { biomass: 6 } },
-  nectar_vein:    { hp: 4,  color: '#c8a000', rim: '#ffd700', label: 'Nectar Vein',    reward: { nectar: 3 } },
-  fungi_vein:     { hp: 4,  color: '#6b2aa0', rim: '#9b3fd8', label: 'Fungi Cluster',  reward: { fungi: 3 } },
-  dew_pool:       { hp: 3,  color: '#0080a0', rim: '#00b4d8', label: 'Dew Pool',       reward: { dewDrops: 3 } },
-  chitin_deposit: { hp: 5,  color: '#7a3800', rim: '#b55a1a', label: 'Chitin Deposit', reward: { chitin: 4 } },
-  enemy_spider:   { hp: 15, color: '#8B0000', rim: '#cc2200', label: 'Spider',         reward: { chitin: 5,  biomass: 3 }, isEnemy: true, strength: 3  },
-  enemy_centipede:{ hp: 30, color: '#600000', rim: '#a01800', label: 'Centipede',      reward: { chitin: 12, biomass: 8 }, isEnemy: true, strength: 8  },
-  enemy_beetle:   { hp: 50, color: '#400000', rim: '#800000', label: 'Beetle Grub',    reward: { chitin: 20, royalJelly: 1 }, isEnemy: true, strength: 15 },
-  boss_spider:    { hp: 150,color: '#200000', rim: '#600000', label: 'GIANT SPIDER',   reward: { chitin: 60, royalJelly: 3 }, isEnemy: true, isBoss: true, strength: 35 },
+  nest:           { hp: 0,   hardness: 0, color: '#3d1a00', rim: '#6b3000', label: 'Nest',            reward: null },
+  dirt:           { hp: 10,  hardness: 1, color: '#7a5c10', rim: '#9a7820', label: 'Dirt',             reward: { dirt: 2 } },
+  rock:           { hp: 27,  hardness: 2, color: '#4a4a5a', rim: '#666677', label: 'Rock',             reward: { dirt: 10 } },
+  cavern:         { hp: 0,   hardness: 0, color: '#111128', rim: '#22224a', label: 'Cavern',           reward: null },
+  deep_rock:      { hp: 53,  hardness: 3, color: '#2a2a3a', rim: '#3d3d5a', label: 'Granite',          reward: { dirt: 2, chitin: 2 } },
+  dirt_vein:      { hp: 13,  hardness: 1, color: '#9a7820', rim: '#c09a28', label: 'Rich Dirt',        reward: { dirt: 8, biomass: 2 } },
+  biomass_vein:   { hp: 10,  hardness: 1, color: '#3a6e35', rim: '#5a9e50', label: 'Biomass',          reward: { biomass: 6 } },
+  nectar_vein:    { hp: 13,  hardness: 1, color: '#c8a000', rim: '#ffd700', label: 'Nectar Vein',      reward: { nectar: 3 } },
+  fungi_vein:     { hp: 13,  hardness: 1, color: '#6b2aa0', rim: '#9b3fd8', label: 'Fungi Cluster',    reward: { fungi: 3 } },
+  dew_pool:       { hp: 10,  hardness: 1, color: '#0080a0', rim: '#00b4d8', label: 'Dew Pool',         reward: { dewDrops: 3 } },
+  chitin_deposit: { hp: 20,  hardness: 2, color: '#7a3800', rim: '#b55a1a', label: 'Chitin Deposit',   reward: { chitin: 4 } },
+  enemy_spider:   { hp: 40,  hardness: 0, color: '#8B0000', rim: '#cc2200', label: 'Spider',           reward: { chitin: 5,  biomass: 3 },  isEnemy: true, strength: 3,  tier: 1, designation: 'Ambush Hunter'    },
+  enemy_centipede:{ hp: 80,  hardness: 0, color: '#600000', rim: '#a01800', label: 'Centipede',        reward: { chitin: 12, biomass: 8 },  isEnemy: true, strength: 8,  tier: 1, designation: 'Relentless Marcher' },
+  enemy_beetle:   { hp: 130, hardness: 0, color: '#400000', rim: '#800000', label: 'Beetle Grub',      reward: { chitin: 20, royalJelly: 1 }, isEnemy: true, strength: 15, tier: 2, designation: 'Toxic Warden'  },
+  boss_spider:    { hp: 400, hardness: 0, color: '#200000', rim: '#600000', label: 'GIANT SPIDER',     reward: { chitin: 60, royalJelly: 3 }, isEnemy: true, isBoss: true, strength: 35, tier: 3, designation: 'Brood Mother' },
 };
 
+// Near zone: dist < 4 — no enemies, no deep rock
 const SOIL_TABLE_NEAR  = [
-  ['dirt', 0.68], ['rock', 0.84], ['dirt_vein', 0.90],
+  ['dirt', 0.70], ['rock', 0.82], ['dirt_vein', 0.90],
   ['biomass_vein', 0.94], ['cavern', 0.97], ['nectar_vein', 1.0],
 ];
+// Mid zone: dist 4-10
 const SOIL_TABLE_MID   = [
   ['dirt', 0.50], ['rock', 0.65], ['cavern', 0.72],
   ['dirt_vein', 0.78], ['biomass_vein', 0.82], ['nectar_vein', 0.86],
   ['fungi_vein', 0.89], ['dew_pool', 0.91], ['enemy_spider', 0.94],
   ['enemy_centipede', 0.97], ['enemy_beetle', 0.99], ['chitin_deposit', 1.0],
 ];
+// Deep zone: dist >= 10
 const SOIL_TABLE_DEEP  = [
-  ['dirt', 0.30], ['rock', 0.48], ['cavern', 0.56],
-  ['dirt_vein', 0.60], ['biomass_vein', 0.63], ['nectar_vein', 0.67],
-  ['fungi_vein', 0.71], ['dew_pool', 0.73], ['chitin_deposit', 0.76],
-  ['enemy_spider', 0.80], ['enemy_centipede', 0.85], ['enemy_beetle', 0.90],
-  ['boss_spider', 0.92], ['dew_pool', 1.0],
+  ['dirt', 0.25], ['rock', 0.38], ['deep_rock', 0.44], ['cavern', 0.52],
+  ['dirt_vein', 0.56], ['biomass_vein', 0.59], ['nectar_vein', 0.63],
+  ['fungi_vein', 0.67], ['dew_pool', 0.69], ['chitin_deposit', 0.72],
+  ['enemy_spider', 0.76], ['enemy_centipede', 0.81], ['enemy_beetle', 0.86],
+  ['boss_spider', 0.88], ['dew_pool', 1.0],
 ];
 
 const SANDY_TABLE_NEAR = [
@@ -54,10 +58,10 @@ const SANDY_TABLE_MID  = [
   ['chitin_deposit', 0.88], ['enemy_spider', 0.93], ['enemy_beetle', 1.0],
 ];
 const SANDY_TABLE_DEEP = [
-  ['dirt', 0.25], ['rock', 0.45], ['cavern', 0.55],
-  ['nectar_vein', 0.62], ['dew_pool', 0.67], ['chitin_deposit', 0.72],
-  ['enemy_spider', 0.78], ['enemy_centipede', 0.84], ['enemy_beetle', 0.91],
-  ['boss_spider', 0.95], ['fungi_vein', 1.0],
+  ['dirt', 0.22], ['rock', 0.35], ['deep_rock', 0.41], ['cavern', 0.51],
+  ['nectar_vein', 0.58], ['dew_pool', 0.63], ['chitin_deposit', 0.68],
+  ['enemy_spider', 0.74], ['enemy_centipede', 0.80], ['enemy_beetle', 0.87],
+  ['boss_spider', 0.91], ['fungi_vein', 1.0],
 ];
 
 const LOG_TABLE_NEAR   = [
@@ -70,10 +74,10 @@ const LOG_TABLE_MID    = [
   ['dew_pool', 0.90], ['enemy_centipede', 0.95], ['enemy_beetle', 1.0],
 ];
 const LOG_TABLE_DEEP   = [
-  ['dirt', 0.22], ['rock', 0.38], ['cavern', 0.50],
-  ['biomass_vein', 0.56], ['fungi_vein', 0.64], ['chitin_deposit', 0.70],
-  ['nectar_vein', 0.74], ['enemy_spider', 0.79], ['enemy_centipede', 0.86],
-  ['enemy_beetle', 0.92], ['boss_spider', 0.96], ['dew_pool', 1.0],
+  ['dirt', 0.20], ['rock', 0.33], ['deep_rock', 0.39], ['cavern', 0.51],
+  ['biomass_vein', 0.57], ['fungi_vein', 0.65], ['chitin_deposit', 0.71],
+  ['nectar_vein', 0.75], ['enemy_spider', 0.80], ['enemy_centipede', 0.87],
+  ['enemy_beetle', 0.93], ['boss_spider', 0.97], ['dew_pool', 1.0],
 ];
 
 const BIOME_TABLES = {
@@ -118,11 +122,10 @@ export function getTile(x, y) {
   const tile = {
     type,
     hp:       def.hp,
-    mined:    def.hp === 0 && type !== 'enemy_spider' && type !== 'enemy_centipede' && type !== 'enemy_beetle' && type !== 'boss_spider',
+    mined:    def.hp === 0 && !def.isEnemy,
     revealed: false,
     x, y,
   };
-  // cavern and nest are passable by default
   if (type === 'cavern' || type === 'nest') tile.mined = true;
   return tile;
 }
@@ -136,7 +139,6 @@ export function isWithinNest(x, y) {
 }
 
 export function initMap() {
-  // Reveal initial 3x3 nest area
   for (let dx = -2; dx <= 2; dx++) {
     for (let dy = -2; dy <= 2; dy++) {
       const tile = getTile(dx, dy);
@@ -145,7 +147,6 @@ export function initMap() {
       storeTile(dx, dy, tile);
     }
   }
-  // Reveal the ring around the nest so player has tiles to click
   for (let dx = -3; dx <= 3; dx++) {
     for (let dy = -3; dy <= 3; dy++) {
       if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2) continue;
@@ -154,6 +155,46 @@ export function initMap() {
       tile.revealed = true;
       storeTile(dx, dy, tile);
     }
+  }
+}
+
+// Cardinal directions only — no diagonal exposure for enemy awakening
+const CARDINALS = [[0,1],[0,-1],[1,0],[-1,0]];
+
+function checkEnemyAwakening(x, y, tile) {
+  const def = TILE_DEFS[tile.type];
+  if (!def?.isEnemy || tile.mined) return;
+
+  // Enemy wakes only when a cardinal-direction mined tile is adjacent (real opening)
+  const hasSight = CARDINALS.some(([dx, dy]) => {
+    const t = State.map.tiles[`${x+dx},${y+dy}`];
+    return t?.mined === true;
+  });
+  if (!hasSight) return;
+
+  const dist = Math.sqrt(x * x + y * y);
+  const tier = dist < 6 ? 1 : dist < 12 ? 2 : 3;
+
+  if (tile.type === 'enemy_beetle') {
+    // Beetle stays as a tile, but spawns an expanding toxic aura
+    State.beetleAuras.push({
+      x: x + 0.5,
+      y: y + 0.5,
+      radius: 1.0,
+      maxRadius: 3.5 + tier,
+      growRate: 0.025 + tier * 0.008,
+      tileKey: `${x},${y}`,
+      collapseTimer: 0,
+    });
+    notify(`Beetle Grub [T${tier}] awakened! Toxic aura spreading...`);
+  } else {
+    // Convert tile slot to open space; enemy becomes a moving entity
+    tile.mined = true;
+    storeTile(x, y, tile);
+    State.enemySpawnQueue.push({ type: tile.type, tier, x: x + 0.5, y: y + 0.5 });
+    const label = def.label;
+    const desig = def.designation ? ` [${def.designation}]` : '';
+    notify(`${label}${desig} T${tier} awakened!`);
   }
 }
 
@@ -167,6 +208,16 @@ function revealNeighbors(x, y) {
       nTile.revealed = true;
       storeTile(nx, ny, nTile);
       State.stats.tilesRevealed++;
+      checkEnemyAwakening(nx, ny, nTile);
+    }
+  }
+  // Also check already-revealed enemy tiles that now have cardinal sight
+  for (const [dx, dy] of CARDINALS) {
+    const nx = x + dx, ny = y + dy;
+    const key = `${nx},${ny}`;
+    const nTile = State.map.tiles[key];
+    if (nTile && nTile.revealed && !nTile.mined && TILE_DEFS[nTile.type]?.isEnemy) {
+      checkEnemyAwakening(nx, ny, nTile);
     }
   }
 }
@@ -211,9 +262,39 @@ function spawnFloatingText(x, y, text, color) {
   });
 }
 
+// Manual click rate limit: max 5 clicks per second
+const _manualClickTimes = [];
+const CLICK_CAP_PER_SEC = 5;
+
 // Click/attack a tile. Returns true if tile was interacted with.
-export function interactTile(x, y) {
+// Pass manual=true for player clicks (subject to rate limit), false for auto-dig.
+export function interactTile(x, y, manual = false) {
   if (!isWithinNest(x, y)) return false;
+
+  if (manual) {
+    const now = performance.now();
+    while (_manualClickTimes.length > 0 && now - _manualClickTimes[0] > 1000) _manualClickTimes.shift();
+    if (_manualClickTimes.length >= CLICK_CAP_PER_SEC) return false;
+    _manualClickTimes.push(now);
+  }
+
+  // ── Moving entity hit-test (must run before the tile.mined gate) ──────────
+  // Spider / centipede enemies awaken into roaming entities; their tile is
+  // marked mined immediately, so the normal tile path never reaches them.
+  const cx = x + 0.5, cy = y + 0.5;
+  for (const entity of State.entities) {
+    if (entity.kind !== 'enemy' || entity.state === 'dead') continue;
+    const dx = entity.x - cx, dy = entity.y - cy;
+    if (dx * dx + dy * dy >= 0.81) continue; // hitbox radius 0.9 tiles
+    State.stats.totalClicks++;
+    const dmg = Math.max(1, State.mult.clickPower);
+    entity.hp -= dmg;
+    spawnParticles(x, y, TILE_DEFS[entity.type]?.color || '#8b0000');
+    spawnFloatingText(x, y, `-${Math.ceil(dmg)} HP`, '#ff8844');
+    // death is picked up by tickEnemyEntity on the next frame
+    return true;
+  }
+
   State.stats.totalClicks++;
 
   const tile = getTile(x, y);
@@ -223,32 +304,47 @@ export function interactTile(x, y) {
   const def = TILE_DEFS[tile.type];
 
   if (def?.isEnemy) {
-    const winProb = calcWinProb(tile.type);
-    if (Math.random() < winProb) {
-      const dmg = State.colony.strength;
-      tile.hp -= dmg;
-      spawnParticles(x, y, def.color);
-      spawnFloatingText(x, y, `-${Math.ceil(dmg)} HP`, '#ff8844');
-      if (tile.hp <= 0) {
-        tile.mined = true;
-        State.stats.enemiesDefeated++;
-        spawnReward(x, y, def.reward);
-        spawnParticles(x, y, '#ff4444');
-        revealNeighbors(x, y);
-        notify(`${def.label} defeated!`);
-        checkMilestones();
-      }
-    } else {
-      const loss = getPopLossOnFail(tile.type);
-      State.colony.population = Math.max(0, State.colony.population - loss);
-      spawnFloatingText(x, y, `-${loss} pop!`, '#ff4444');
-      notify(`${def.label} repelled your attack! -${loss} population`);
+    // Static enemy tile (beetle grub stays as a tile). Use clickPower for damage.
+    const dmg = Math.max(1, State.mult.clickPower);
+    tile.hp -= dmg;
+    spawnParticles(x, y, def.color);
+    spawnFloatingText(x, y, `-${Math.ceil(dmg)} HP`, '#ff8844');
+    if (tile.hp <= 0) {
+      tile.mined = true;
+      State.stats.enemiesDefeated++;
+      spawnReward(x, y, def.reward);
+      spawnParticles(x, y, '#ff4444');
+      revealNeighbors(x, y);
+      State.beetleAuras = State.beetleAuras.filter(a => a.tileKey !== `${x},${y}`);
+      notify(`${def.label} defeated!`);
+      checkMilestones();
+      checkAutoExpansion();
     }
     storeTile(x, y, tile);
     return true;
   }
 
-  const clickPower = State.mult.clickPower;
+  // Mining power check
+  const hardness = def?.hardness || 1;
+  if (State.colony.miningPower < hardness) {
+    notify(`Cannot mine ${def?.label || 'tile'} — requires Mining Power ${hardness} (yours: ${State.colony.miningPower}). Upgrade mandibles!`);
+    return false;
+  }
+
+  // Beetle aura penalty for mining inside aura
+  const inAura = State.beetleAuras.some(a => {
+    const dx = (x + 0.5) - a.x, dy = (y + 0.5) - a.y;
+    return Math.sqrt(dx*dx + dy*dy) < a.radius;
+  });
+  if (inAura) {
+    const penalty = 2;
+    State.colony.population = Math.max(0, State.colony.population - penalty);
+    spawnFloatingText(x, y, `-${penalty} pop! (toxic)`, '#ff4488');
+  }
+
+  // Mining speed scales with miningPower vs hardness ratio
+  const speedMult = hardness > 0 ? State.colony.miningPower / hardness : 1;
+  const clickPower = State.mult.clickPower * speedMult;
   tile.hp -= clickPower;
   spawnParticles(x, y, def?.color || '#8B6914');
 
@@ -257,6 +353,7 @@ export function interactTile(x, y) {
     spawnReward(x, y, def?.reward);
     revealNeighbors(x, y);
     checkMilestones();
+    checkAutoExpansion();
   }
   storeTile(x, y, tile);
   return true;
@@ -269,6 +366,8 @@ export function autoDigOnce() {
     if (!tile.revealed || tile.mined) continue;
     if (!isWithinNest(tile.x, tile.y)) continue;
     if (TILE_DEFS[tile.type]?.isEnemy) continue;
+    const hardness = TILE_DEFS[tile.type]?.hardness || 1;
+    if (State.colony.miningPower < hardness) continue;
     const dist = Math.sqrt(tile.x * tile.x + tile.y * tile.y);
     priority.push({ tile, dist, key });
   }
@@ -278,43 +377,76 @@ export function autoDigOnce() {
   interactTile(target.x, target.y);
 }
 
-export function expandNest() {
-  const cost = getExpansionCost();
-  const s = State;
-  if ((s.resources.dirt || 0) < cost.dirt) return false;
-  if (cost.biomass && (s.resources.biomass || 0) < cost.biomass) return false;
+// ── Auto-expansion ──────────────────────────────────────────────────────────
 
-  s.resources.dirt -= cost.dirt;
-  if (cost.biomass) s.resources.biomass = (s.resources.biomass || 0) - cost.biomass;
+const MAX_EXPANSIONS       = 20;   // hard cap — not exported; upgrades reference it via getExpansionInfo
+const EXPANSION_THRESHOLD  = 0.08; // expand when ≤8% solid tiles remain in current radius
 
-  s.map.nestRadius += 4;
-  s.map.expansions++;
-
-  // Reveal new frontier: walk every stored mined tile and expose its unreveled neighbors
-  const dirs8 = [[0,1],[0,-1],[1,0],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
-  for (const storedTile of Object.values(s.map.tiles)) {
-    if (!storedTile.mined) continue;
-    for (const [dx, dy] of dirs8) {
-      const nx = storedTile.x + dx, ny = storedTile.y + dy;
-      if (!isWithinNest(nx, ny)) continue;
-      const nk = `${nx},${ny}`;
-      if (s.map.tiles[nk]?.revealed) continue;
-      const nTile = getTile(nx, ny);
-      nTile.revealed = true;
-      storeTile(nx, ny, nTile);
-      s.stats.tilesRevealed++;
+// Count total tiles and remaining solid (unmined) tiles within nestRadius.
+// Un-generated tiles are predicted from getTileType: hp>0 = solid, hp=0 = empty.
+function countRadiusState(nestRadius) {
+  const ri = Math.ceil(nestRadius);
+  let total = 0, unmined = 0;
+  for (let x = -ri; x <= ri; x++) {
+    for (let y = -ri; y <= ri; y++) {
+      if (Math.sqrt(x * x + y * y) > nestRadius) continue;
+      total++;
+      const stored = State.map.tiles[`${x},${y}`];
+      if (stored) {
+        if (!stored.mined) unmined++;
+      } else {
+        if (TILE_DEFS[getTileType(x, y)]?.hp > 0) unmined++;
+      }
     }
   }
-  notify('Territory expanded!');
-  return true;
+  return { total, unmined };
 }
 
-export function getExpansionCost() {
-  const base = 200 * Math.pow(3, State.map.expansions);
-  const mult = State.mult.expansionCost;
+function revealNewFrontier(nestRadius) {
+  const r = Math.ceil(nestRadius);
+  const s = State;
+  for (let x = -r; x <= r; x++) {
+    for (let y = -r; y <= r; y++) {
+      if (Math.sqrt(x * x + y * y) > nestRadius) continue;
+      const key = `${x},${y}`;
+      if (s.map.tiles[key]?.revealed) continue;
+      const nTile = getTile(x, y);
+      nTile.revealed = true;
+      storeTile(x, y, nTile);
+      s.stats.tilesRevealed++;
+      checkEnemyAwakening(x, y, nTile);
+    }
+  }
+}
+
+// Called after any tile is destroyed. Throttled to avoid redundant O(r²) work.
+let _lastExpCheck = 0;
+function checkAutoExpansion() {
+  const now = performance.now();
+  if (now - _lastExpCheck < 200) return; // max 5 checks / second
+  _lastExpCheck = now;
+
+  // Cascade: a new ring that's also mostly empty expands again immediately.
+  while (State.map.expansions < MAX_EXPANSIONS) {
+    const { total, unmined } = countRadiusState(State.map.nestRadius);
+    if (total === 0 || unmined / total > EXPANSION_THRESHOLD) break;
+    State.map.nestRadius += 4;
+    State.map.expansions++;
+    revealNewFrontier(State.map.nestRadius);
+    notify(`Territory auto-expanded! (Expansion ${State.map.expansions})`);
+  }
+}
+
+// Exported for the Mine Panel clearance display.
+export function getExpansionInfo() {
+  const { total, unmined } = countRadiusState(State.map.nestRadius);
+  const pctCleared = total > 0 ? Math.round((1 - unmined / total) * 100) : 100;
   return {
-    dirt: Math.floor(base * mult),
-    biomass: State.map.expansions >= 1 ? Math.floor(30 * State.map.expansions * mult) : 0,
+    level:      State.map.expansions,
+    maxLevel:   MAX_EXPANSIONS,
+    nestRadius: State.map.nestRadius,
+    pctCleared,
+    atMax:      State.map.expansions >= MAX_EXPANSIONS,
   };
 }
 
@@ -353,12 +485,19 @@ export function damageTile(x, y, amount) {
   const def = TILE_DEFS[tile.type];
   if (!def) return null;
 
+  // Entities also respect mining power for non-enemy tiles
+  if (!def.isEnemy) {
+    const hardness = def.hardness || 1;
+    if (State.colony.miningPower < hardness) return null;
+  }
+
   tile.hp -= amount;
 
   if (tile.hp <= 0) {
     tile.mined = true;
     if (def.isEnemy) {
       State.stats.enemiesDefeated++;
+      State.beetleAuras = State.beetleAuras.filter(a => a.tileKey !== key);
       notify(`${def.label} defeated by your workers!`);
       spawnParticles(x, y, '#ff4444');
     } else {
@@ -366,6 +505,7 @@ export function damageTile(x, y, amount) {
     }
     revealNeighbors(x, y);
     checkMilestones();
+    checkAutoExpansion();
     storeTile(x, y, tile);
     return { destroyed: true, reward: def.reward ? { ...def.reward } : {} };
   }
